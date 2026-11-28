@@ -105,7 +105,8 @@ namespace WhiteDragon.Ledger {
         public bool IsInsertLocked() => false;
         public bool IsRemoveLocked() => false;
         public bool replayFull;
-        public object TryFindOneValidInventorySlot(GameItem item) => replayFull ? null : new object();
+        public object TryFindOneValidInventorySlot(GameItem item) => replayFull || mayInventoryAddItemFunc?.Invoke(item, this) == false
+            ? null : new object();
     }
     public class GameGridInventory : GameInventory {
         public GridShape inventoryShape;

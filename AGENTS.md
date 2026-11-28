@@ -84,7 +84,7 @@
 - 要過夜時，用當天 `bill_token` 呼叫 `prepare_sleep` 查帳單；需要時用 `night_service` 調整服務。沿用最新憑證和帳單的 `service_cost` 呼叫 `sleep`。回 `awaiting_report` 時等當晚報告，改查店況及日數確認進度。收到報告後核對租金、垃圾、服務費、餘額與 `alerts`，並留意下次到期日、傷勢及保險。
 - 外出先用 `shop_activity` 讀門口並按當前選項操作。如果回執開出選包提示，用 `response_choices` 的容量、`page` 和選項 ID 交給 `response_choice`。用 `travel_menu` 查可達地點，`mode="depart"` 帶可用的 `location_id` 出發；轉場用 `wait_for_scene` 帶出發前的 `session` 與 `after_revision` 等抵達。
 - 傑克遜和四十七釀酒商店可用 `night_shop()` 查貨，買整疊時帶回執的 `session`、`revision`、`view_token`、`item_id` 和 `price`。若上秤後報價或庫存改變，核對 `offer_changed` 的新報價再買。成交後看 `cash_paid`、`cash_after` 和 `actual_area`。
-- 抵達後用 `explore` 讀傷勢、左右手、背包與地面空間，用回執提供的物品 ID、槽位與 token 搬貨或搜尋。遇 `can_scavenge=false` 查 `scavenge_blocked_reason` 和 `notification`。返店前先處理地面物；決定放棄時用 `mode="return", abandon_ground=True`。返店後查帳及傷勢，再安排當晚。
+- 抵達後用 `explore` 讀傷勢、左右手、背包與地面空間，左右手各能放一件自有物品，尺寸不限。腰包另有原生容器嵌套限制；遇到 `bag_rejects_kind`，可改放空手。用回執提供的物品 ID、槽位與 token 搬貨或搜尋。遇 `can_scavenge=false` 查 `scavenge_blocked_reason` 和 `notification`。返店前先處理地面物；決定放棄時用 `mode="return", abandon_ground=True`。返店後查帳及傷勢，再安排當晚。
 
 ## 人脈、聲望與服務
 

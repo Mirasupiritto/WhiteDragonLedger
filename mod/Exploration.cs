@@ -109,7 +109,11 @@ namespace WhiteDragon.Ledger
                         AddGeometryFields(i, itemRow);
                         return itemRow;
                     }));
-                    if (InventoryCapacity(entry.Value) is JObject cap) capacities[entry.Key] = cap;
+                    if (InventoryCapacity(entry.Value) is JObject cap)
+                    {
+                        if (entry.Key == "left" || entry.Key == "right") cap["accepts"] = "one_item_any_size";
+                        capacities[entry.Key] = cap;
+                    }
                 }
                 View["slots"] = slots;
                 if (capacities.Count > 0) View["capacities"] = capacities;
@@ -277,7 +281,15 @@ namespace WhiteDragon.Ledger
                 return "transfer_blocked";
             if (!GraphUtils.CanAccept(target, item))
             {
-                if (!IsSpaceFailure(target, item)) return "transfer_blocked";
+                if (!IsSpaceFailure(target, item))
+                {
+                    if (to == "bag" || to.StartsWith("bag/"))
+                    {
+                        receipt["reason"] = "bag_rejects_kind";
+                        AttachSpaceFailure(item, target, receipt);
+                    }
+                    return "transfer_blocked";
+                }
                 receipt["source"] = from;
                 receipt["target"] = to;
                 receipt["item_id"] = id;

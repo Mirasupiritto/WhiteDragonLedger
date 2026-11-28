@@ -254,6 +254,19 @@ namespace WhiteDragon.Ledger
             Expect(ActOnJourney(r,receipt)=="no_space" && (int)receipt["item_size"]["w"]==2 &&
                 (int)receipt["target_capacity"]["w"]==6,"full night bag returns no_space with geometry");
             bagGrid.replayFull = false;
+            var bay = Item(2095, "smuggler_bay", 288);
+            bay.shape = new GridShape(3, 3); bay.modifiedShape = new GridShape(3, 3);
+            bay.To(shop.afterhourInventory);
+            bagGrid.mayInventoryAddItemFunc = (candidate, inv) => candidate != bay;
+            r["action"]="read"; ActOnJourney(r,receipt);
+            r["action"]="move"; r["item_id"]=2095; r["view_token"]=receipt["view_token"];
+            Expect(ActOnJourney(r,receipt)=="transfer_blocked" && (string)receipt["reason"]=="bag_rejects_kind",
+                "Y4 bag reports native filter rejection");
+            r["target"]="left"; r["view_token"]=receipt["view_token"];
+            Expect(ActOnJourney(r,receipt)=="moved" && bay.parentInventory==shop.afterhourPocketSlotInvLeft &&
+                (string)receipt["view"]["capacities"]["left"]["accepts"]=="one_item_any_size", "Y4 hand accepts 3x3 bay");
+            bay.To(null);
+            bagGrid.mayInventoryAddItemFunc = null;
             r["action"]="read";ActOnJourney(r,receipt);
             r["action"]="move";r["source"]="ground";r["target"]="bag";r["item_id"]=9801;r["view_token"]=receipt["view_token"];
             Expect(ActOnJourney(r,receipt)=="moved" && (int)receipt["observed_quantity"]==1 && !changed.Contains(loot),"night transfer outside shop ledger");
