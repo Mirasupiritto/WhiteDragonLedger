@@ -143,14 +143,66 @@ namespace WhiteDragon.Ledger
             return "dialogue";
         }
 
+        private static readonly string[] Protocols =
+        {
+            "appraisal_protocol", "heat_control_protocol", "machine_wait_protocol",
+            "chemist_protocol", "item_panel_protocol", "item_menu_protocol",
+            "inventory_sort_protocol", "barter_protocol", "dialogue_protocol",
+            "night_bill_protocol", "dismiss_recheck_protocol", "wild_network_protocol",
+            "trade_tools_protocol", "sale_resume_protocol", "water_use_protocol",
+            "purifier_notice_protocol", "water_panel_protocol", "information_protocol",
+            "batch_slot_protocol", "workstation_protocol", "archive_protocol",
+            "poster_protocol",
+        };
+
         private JObject CounterView()
         {
             var store = PlayerStore.Instance;
             string stage = CounterStage();
-            var view = new JObject { ["stage"] = stage, ["appraisal_protocol"]=1, ["heat_control_protocol"]=1, ["machine_wait_protocol"]=1, ["chemist_protocol"]=1, ["item_panel_protocol"]=1, ["item_menu_protocol"]=1, ["inventory_sort_protocol"]=1, ["barter_protocol"]=1, ["dialogue_protocol"]=1, ["night_bill_protocol"]=1, ["dismiss_recheck_protocol"] = 1, ["wild_network_protocol"] = 1, ["trade_tools_protocol"] = 1, ["sale_resume_protocol"] = 1, ["water_use_protocol"] = 1, ["purifier_notice_protocol"]=1, ["water_panel_protocol"] = 1, ["information_protocol"] = 1, ["batch_slot_protocol"] = 1, ["workstation_protocol"] = 1, ["archive_protocol"] = 1, ["poster_protocol"] = 1, ["can_open_shop"] = CanOpenShop(), ["reception"] = ReceptionView(), ["cash"] = store.playerCash, ["visit"] = visitId,
-                ["customer"] = merchant?.displayName, ["lines"] = openingLines.DeepClone() };
+            var view = new JObject { ["stage"] = stage };
+            foreach (string protocol in Protocols) view[protocol] = 1;
+            view["can_open_shop"] = CanOpenShop();
+            view["reception"] = ReceptionView();
+            view["cash"] = store.playerCash;
+            view["visit"] = visitId;
+            view["customer"] = merchant?.displayName;
+            view["lines"] = openingLines.DeepClone();
             if (ClientRole() is string clientRole) view["client_role"] = clientRole;
             if (merchant != null && !string.IsNullOrEmpty(merchant.identifier)) view["customer_id"] = merchant.identifier;
+            AttachAppraisal(view);
+            if (heatRun != null || lastHeat != null) view["heat"] = (heatRun?.Summary ?? lastHeat).DeepClone();
+            if (stage=="barter_unsupported")
+            {
+                view["next_action"]=stage;
+                view["reason"]="unsupported_native_barter_offer";
+            }
+            if (stage == "customer_departing") view["next_action"] = "上一位客人正在離場，等候即可。";
+            if (paperCleanup != null && paperCleanup.Any(row => (string)row["status"] != "moved"))
+                view["document_cleanup"] = new JArray(paperCleanup.Where(row => (string)row["status"] != "moved"));
+            AttachDemand(view, stage);
+            view["quote_ready"] = merchant != null && CounterStage(true) == "ready";
+            view["quote"] = TableQuote();
+            var backTableItems = new JArray();
+            foreach (var item in EmporiumEntry.Instance.backInvinvElement.childItems)
+                backTableItems.Add(new JObject {
+                    ["id"]=LocalId(item), ["kind"]=item.identifier, ["area"]="back",
+                    ["owned"]=GeneralHelper.IsItemOwned(item), ["hazardous"]=IsHazardousWasteItem(item)
+                });
+            if (backTableItems.Count > 0) view["table_items"] = backTableItems;
+            ObserveDecision(stage, view);
+            AttachWantedMatch(view);
+            AttachPosterMatch(view);
+            AttachDemandHighlights(view);
+            if (phase == "OPEN") view["waiting"] = store.GetClientInQueueCount();
+            if (stage == "information")
+                ObserveInformationReceipt(view);
+            else
+                informationToken = null;
+            return AttachOffer(view, stage, store);
+        }
+
+        private void AttachAppraisal(JObject view)
+        {
             if (merchant?.clientIntent == StoreClient.ClientIntent.APPRAISAL_SERVICE)
             {
                 var appraisalView = AppraisalView();
@@ -161,15 +213,10 @@ namespace WhiteDragon.Ledger
                     view["next_action"] = allHaveFeatures ? "appraise_from_features" : "player_visual_check";
                 }
             }
-            if (heatRun != null || lastHeat != null) view["heat"] = (heatRun?.Summary ?? lastHeat).DeepClone();
-            if (stage=="barter_unsupported")
-            {
-                view["next_action"]=stage;
-                view["reason"]="unsupported_native_barter_offer";
-            }
-            if (stage == "customer_departing") view["next_action"] = "上一位客人正在離場，等候即可。";
-            if (paperCleanup != null && paperCleanup.Any(row => (string)row["status"] != "moved"))
-                view["document_cleanup"] = new JArray(paperCleanup.Where(row => (string)row["status"] != "moved"));
+        }
+
+        private void AttachDemand(JObject view, string stage)
+        {
             if (lastDemandVisit != visitId) { lastDemand = null; lastDemandVisit = visitId; }
             if (stage == "ready" || stage == "not_selling" || stage == "tablet_closed" || stage == "confirmation_required")
             {
@@ -194,24 +241,10 @@ namespace WhiteDragon.Ledger
                 view["visit_variety"] = new JObject { ["source"]="trade_panel", ["status"]="last_visible_for_visit",
                     ["visit"]=visitId, ["max_per_kind"]=1, ["allocation_hint"]=VarietyHint,
                     ["sold_kinds"]=new JArray(merchant.varietyTrackingList.Distinct()) };
-            view["quote_ready"] = merchant != null && CounterStage(true) == "ready";
-            view["quote"] = TableQuote();
-            var backTableItems = new JArray();
-            foreach (var item in EmporiumEntry.Instance.backInvinvElement.childItems)
-                backTableItems.Add(new JObject {
-                    ["id"]=LocalId(item), ["kind"]=item.identifier, ["area"]="back",
-                    ["owned"]=GeneralHelper.IsItemOwned(item), ["hazardous"]=IsHazardousWasteItem(item)
-                });
-            if (backTableItems.Count > 0) view["table_items"] = backTableItems;
-            ObserveDecision(stage, view);
-            AttachWantedMatch(view);
-            AttachPosterMatch(view);
-            AttachDemandHighlights(view);
-            if (phase == "OPEN") view["waiting"] = store.GetClientInQueueCount();
-            if (stage == "information")
-                ObserveInformationReceipt(view);
-            else
-                informationToken = null;
+        }
+
+        private JObject AttachOffer(JObject view, string stage, PlayerStore store)
+        {
             if (stage != "ready") { offerSnapshot = null; return view; }
 
             var rows = new JArray();
@@ -277,6 +310,41 @@ namespace WhiteDragon.Ledger
             return view;
         }
 
+        private static readonly Dictionary<string, Func<InventoryObserver, JObject, JObject, string>> CounterActions =
+            new Dictionary<string, Func<InventoryObserver, JObject, JObject, string>>
+        {
+            ["item_panel"] = (desk, request, receipt) => desk.ItemPanelAction(request, receipt),
+            ["item_menu"] = (desk, request, receipt) => desk.ItemMenuAction(request, receipt),
+            ["read_item_details"] = (desk, request, receipt) => desk.ReadItemDetailsAction(request, receipt),
+            ["sort_inventory"] = (desk, request, receipt) => desk.SortInventory(receipt),
+            ["toggle_poster"] = (desk, request, receipt) => desk.TogglePosterAction(request, receipt),
+            ["inspect_window"] = (desk, request, receipt) => desk.WorkstationAction(request, receipt),
+            ["transfer_slot"] = (desk, request, receipt) => desk.WorkstationAction(request, receipt),
+            ["transfer_slots"] = (desk, request, receipt) => desk.WorkstationAction(request, receipt),
+            ["adjust_control"] = (desk, request, receipt) => desk.WorkstationAction(request, receipt),
+            ["press_control"] = (desk, request, receipt) => desk.WorkstationAction(request, receipt),
+            ["inspect_archive"] = (desk, request, receipt) => desk.WorkstationAction(request, receipt),
+            ["close_archive"] = (desk, request, receipt) => desk.WorkstationAction(request, receipt),
+            ["visible_windows"] = (desk, request, receipt) => desk.ObserveTradeWindows(receipt),
+            ["bargain"] = (desk, request, receipt) => desk.BargainAction(request, receipt),
+            ["barter"] = (desk, request, receipt) => desk.ActOnBarter(request, receipt),
+            ["appraisal"] = (desk, request, receipt) => desk.AppraisalAction(request, receipt),
+            ["appraisal_inspect"] = (desk, request, receipt) => desk.AppraisalInspectAction(request, receipt),
+            ["appraisal_assist"] = (desk, request, receipt) => desk.AppraisalAssistAction(request, receipt),
+            ["water_use"] = (desk, request, receipt) => desk.WaterUseAction(request, receipt),
+            ["water_panel"] = (desk, request, receipt) => desk.WaterPanelAction(request, receipt),
+            ["prepare_sleep"] = (desk, request, receipt) => desk.ActOnBill(request, receipt),
+            ["night_service"] = (desk, request, receipt) => desk.ActOnBill(request, receipt),
+            ["response_choice"] = (desk, request, receipt) => desk.SubmitDecision(request, receipt),
+            ["choose_dialogue"] = (desk, request, receipt) => desk.SubmitDecision(request, receipt),
+            ["sleep"] = (desk, request, receipt) => desk.SubmitSleep(request, receipt),
+            ["phone_keypad"] = (desk, request, receipt) => desk.ActOnPhone(request, receipt),
+            ["dial"] = (desk, request, receipt) => desk.ActOnPhone(request, receipt),
+            ["phone_choice"] = (desk, request, receipt) => desk.ActOnPhone(request, receipt),
+            ["phone_advance"] = (desk, request, receipt) => desk.ActOnPhone(request, receipt),
+            ["open_shop"] = (desk, request, receipt) => desk.OpenShop(receipt),
+        };
+
         private string ActAtCounter(JObject request, JObject receipt)
         {
             if ((long)request["expires_ms"] < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return "expired";
@@ -288,77 +356,11 @@ namespace WhiteDragon.Ledger
             if (action == "heat_control") return HeatAction(request,receipt);
             if (action == "wild_network") return NetworkAction(request, receipt);
             if (WildNetworkUI.IsOpen && action != "visible_windows") return "wild_network_open";
-            if (action == "item_panel") return ItemPanelAction(request,receipt);
-            if (action == "item_menu") return ItemMenuAction(request, receipt);
-            if (action == "read_item_details") return ReadItemDetailsAction(request, receipt);
-            if (action == "sort_inventory") return SortInventory(receipt);
-            if (action == "toggle_poster") return TogglePosterAction(request, receipt);
-            if (action == "inspect_window" || action == "transfer_slot" || action == "transfer_slots" || action == "adjust_control" || action == "press_control" ||
-                action == "inspect_archive" || action == "close_archive")
-                return WorkstationAction(request, receipt);
-            if (action == "visible_windows") return ObserveTradeWindows(receipt);
-            if (action == "bargain") return BargainAction(request,receipt);
-            if (action == "barter") return ActOnBarter(request, receipt);
-            if (action == "appraisal") return AppraisalAction(request, receipt);
-            if (action == "appraisal_inspect") return AppraisalInspectAction(request, receipt);
-            if (action == "appraisal_assist") return AppraisalAssistAction(request, receipt);
-            if (action == "water_use") return WaterUseAction(request, receipt);
-            if (action == "water_panel") return WaterPanelAction(request, receipt);
-            if (action == "prepare_sleep" || action == "night_service") return ActOnBill(request, receipt);
-            if (action == "response_choice" || action == "choose_dialogue") return SubmitDecision(request, receipt);
-            if (action == "sleep") return SubmitSleep(request, receipt);
-            if (action == "open_shop")
-            {
-                if (!CanOpenShop()) return "shutter_unavailable";
-                StoreShutterButton.Instance.OnClick();
-                var opened = PlayerStore.Instance.storeState == PlayerStore.StoreState.OPEN;
-                receipt["phase"] = PlayerStore.Instance.storeState.ToString();
-                if (opened)
-                {
-                    FileCounterPapers(receipt);
-                    var rec = ReceptionView();
-                    receipt["reception"] = rec;
-                    receipt["reception_token"] = rec["token"];
-                    receipt["waiting"] = rec["waiting"];
-                }
-                return opened ? "opened" : "open_unconfirmed";
-            }
-            if (action == "phone_keypad" || action == "dial" || action == "phone_choice" || action == "phone_advance")
-                return ActOnPhone(request, receipt);
+            if (CounterActions.TryGetValue(action ?? string.Empty, out var handle)) return handle(this, request, receipt);
             if (phase != "OPEN") return "shop_closed";
             var store = PlayerStore.Instance;
             if (action == "auto_receive" || action == "close_shop") return ActOnReception(request, receipt);
-            if (action == "ring")
-            {
-                string blocked = RingBlocker(store, (int)request["waiting"]);
-                if (blocked != null)
-                {
-                    var blockedRec = ReceptionView();
-                    receipt["reception"] = blockedRec;
-                    receipt["reception_token"] = blockedRec["token"];
-                    receipt["waiting"] = blockedRec["waiting"];
-                    if (visitId != null) receipt["visit"] = visitId;
-                    if (merchant != null) receipt["customer"] = merchant.displayName;
-                    if (blocked == "occupied" || blocked == "customer_departing")
-                    {
-                        ObserveVisit();
-                        DescribeHandoff(receipt);
-                    }
-                    return blocked;
-                }
-                var bell = UnityEngine.Object.FindObjectOfType<StoreBell>();
-                if (bell == null) return "bell_unavailable";
-                bell.RingBell();
-                ObserveVisit();
-                var after = ReceptionView();
-                receipt["reception"] = after;
-                receipt["reception_token"] = after["token"];
-                receipt["waiting"] = after["waiting"];
-                receipt["visit"] = visitId;
-                receipt["customer"] = merchant?.displayName;
-                receipt["stage"] = CounterStage();
-                return visitId == null ? "ring_unconfirmed" : "called";
-            }
+            if (action == "ring") return RingCounter(store, request, receipt);
             ObserveVisit();
             if (action == "dismiss")
                 receipt["revision_rechecked"] = recheckDismiss;
@@ -367,50 +369,108 @@ namespace WhiteDragon.Ledger
             if (action == "dismiss") return DismissCustomer(request, receipt);
             if (action=="request_quote") return RequestSupplierQuote(request,receipt);
             string stage = CounterStage();
-            if (action == "advance")
-            {
-                if (stage != "advance_required") return stage;
-                if ((string)CounterView()["page"] != (string)request["page"]) return "page_changed";
-                DialogUIManager.Instance.OnAdvancePressed();
-                receipt["visit"] = visitId;
-                receipt["reception_token"] = ReceptionView()["token"];
-                return "advanced";
-            }
-            if (action == "tablet")
-            {
-                stage=CounterStage(true);
-                if (stage != "tablet_closed" || NegociationUIManager.Instance == null) return stage;
-                if (NativeItemPanels.ActiveKey() is string panel)
-                {
-                    var closedPanels = new JArray();
-                    foreach (var key in panel.Split(new[]{','}, StringSplitOptions.RemoveEmptyEntries))
-                    {
-                        if (!toolOpenedPanels.Contains(key)) continue;
-                        var p = NativeItemPanels.Current(key);
-                        if (p?.Close == null) continue;
-                        p.Close();
-                        toolOpenedPanels.Remove(key);
-                        closedPanels.Add(key);
-                    }
-                    if (closedPanels.Count > 0) receipt["closed_panels"] = closedPanels;
-                    panel = NativeItemPanels.ActiveKey();
-                    if (panel != null)
-                    {
-                        receipt["panel"]=panel;
-                        receipt["next_tool"]="item_panel";
-                        receipt["after_close_next_tool"]="reopen_trade_tablet";
-                        receipt["visit"]=visitId;
-                        if (merchant != null) receipt["customer"]=merchant.displayName;
-                        receipt["stage"]=CounterStage();
-                        return "item_panel_open";
-                    }
-                }
-                NegociationUIManager.Instance.OpenUI();
-                receipt["visit"]=visitId;
-                receipt["tablet_open"]=NegociationUIManager.Instance.IsOpen;
-                return (bool)receipt["tablet_open"] ? "tablet_requested" : "tablet_unavailable";
-            }
+            if (action == "advance") return AdvanceCounter(stage, request, receipt);
+            if (action == "tablet") return OpenCounterTablet(receipt);
             if (action != "buy") return "invalid_action";
+            return BuyCounterOffer(store, request, receipt);
+        }
+
+        private string OpenShop(JObject receipt)
+        {
+            if (!CanOpenShop()) return "shutter_unavailable";
+            StoreShutterButton.Instance.OnClick();
+            var opened = PlayerStore.Instance.storeState == PlayerStore.StoreState.OPEN;
+            receipt["phase"] = PlayerStore.Instance.storeState.ToString();
+            if (opened)
+            {
+                FileCounterPapers(receipt);
+                var rec = ReceptionView();
+                receipt["reception"] = rec;
+                receipt["reception_token"] = rec["token"];
+                receipt["waiting"] = rec["waiting"];
+            }
+            return opened ? "opened" : "open_unconfirmed";
+        }
+
+        private string RingCounter(PlayerStore store, JObject request, JObject receipt)
+        {
+            string blocked = RingBlocker(store, (int)request["waiting"]);
+            if (blocked != null)
+            {
+                var blockedRec = ReceptionView();
+                receipt["reception"] = blockedRec;
+                receipt["reception_token"] = blockedRec["token"];
+                receipt["waiting"] = blockedRec["waiting"];
+                if (visitId != null) receipt["visit"] = visitId;
+                if (merchant != null) receipt["customer"] = merchant.displayName;
+                if (blocked == "occupied" || blocked == "customer_departing")
+                {
+                    ObserveVisit();
+                    DescribeHandoff(receipt);
+                }
+                return blocked;
+            }
+            var bell = UnityEngine.Object.FindObjectOfType<StoreBell>();
+            if (bell == null) return "bell_unavailable";
+            bell.RingBell();
+            ObserveVisit();
+            var after = ReceptionView();
+            receipt["reception"] = after;
+            receipt["reception_token"] = after["token"];
+            receipt["waiting"] = after["waiting"];
+            receipt["visit"] = visitId;
+            receipt["customer"] = merchant?.displayName;
+            receipt["stage"] = CounterStage();
+            return visitId == null ? "ring_unconfirmed" : "called";
+        }
+
+        private string AdvanceCounter(string stage, JObject request, JObject receipt)
+        {
+            if (stage != "advance_required") return stage;
+            if ((string)CounterView()["page"] != (string)request["page"]) return "page_changed";
+            DialogUIManager.Instance.OnAdvancePressed();
+            receipt["visit"] = visitId;
+            receipt["reception_token"] = ReceptionView()["token"];
+            return "advanced";
+        }
+
+        private string OpenCounterTablet(JObject receipt)
+        {
+            string stage=CounterStage(true);
+            if (stage != "tablet_closed" || NegociationUIManager.Instance == null) return stage;
+            if (NativeItemPanels.ActiveKey() is string panel)
+            {
+                var closedPanels = new JArray();
+                foreach (var key in panel.Split(new[]{','}, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (!toolOpenedPanels.Contains(key)) continue;
+                    var p = NativeItemPanels.Current(key);
+                    if (p?.Close == null) continue;
+                    p.Close();
+                    toolOpenedPanels.Remove(key);
+                    closedPanels.Add(key);
+                }
+                if (closedPanels.Count > 0) receipt["closed_panels"] = closedPanels;
+                panel = NativeItemPanels.ActiveKey();
+                if (panel != null)
+                {
+                    receipt["panel"]=panel;
+                    receipt["next_tool"]="item_panel";
+                    receipt["after_close_next_tool"]="reopen_trade_tablet";
+                    receipt["visit"]=visitId;
+                    if (merchant != null) receipt["customer"]=merchant.displayName;
+                    receipt["stage"]=CounterStage();
+                    return "item_panel_open";
+                }
+            }
+            NegociationUIManager.Instance.OpenUI();
+            receipt["visit"]=visitId;
+            receipt["tablet_open"]=NegociationUIManager.Instance.IsOpen;
+            return (bool)receipt["tablet_open"] ? "tablet_requested" : "tablet_unavailable";
+        }
+
+        private string BuyCounterOffer(PlayerStore store, JObject request, JObject receipt)
+        {
             var view = CounterView();
             if ((string)view["stage"] != "ready") return (string)view["stage"];
             if (view["offer_token"] == null || (string)request["offer_token"] != offerToken) return "offer_changed";

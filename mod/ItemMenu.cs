@@ -117,50 +117,61 @@ namespace WhiteDragon.Ledger
             bool same = JToken.DeepEquals(view,previousItemMenu);
             receipt["item_id"] = id;
             if ((string)request["mode"] == "read")
-            {
-                if (!seen || !same) DescribeFilter(item,receipt);
-                var priorRemoval = seen ? previousItemMenu["options"]["removal"] : null;
-                if (!JToken.DeepEquals(priorRemoval,options["removal"]))
-                    receipt["removal"] = options["removal"]?.DeepClone() ?? JValue.CreateNull();
-                if (!seen) receipt["base_actions"] = BaseItemMenu();
-                if (seen && same && !itemMenuUsed) { receipt["menu_token"]=token; return "unchanged"; }
-                if (seen)
-                {
-                    var old = previousItemMenu["options"];
-                    receipt["added"] = new JArray(options["enabled"].Values<string>().Except(old["enabled"].Values<string>()));
-                    receipt["removed"] = new JArray(old["enabled"].Values<string>().Except(options["enabled"].Values<string>()));
-                    var labelChanges = new JObject();
-                    foreach (var key in MenuVerbs)
-                        if (!JToken.DeepEquals(old["labels"][key],options["labels"][key]))
-                            labelChanges[key] = options["labels"][key]?.DeepClone() ?? JValue.CreateNull();
-                    if (labelChanges.HasValues) receipt["label_changes"] = labelChanges;
-                }
-                else { receipt["enabled"]=options["enabled"]; receipt["labels"]=options["labels"]; }
-                if (!same || itemMenuUsed) itemMenuToken = Guid.NewGuid().ToString("N");
-                itemMenuUsed = false;
-                previousItemMenu = view;
-                receipt["menu_token"] = itemMenuToken;
-                return "observed";
-            }
+                return ReadItemMenu(item, view, options, seen, same, token, receipt);
             if ((string)request["mode"] == "targets")
-            {
-                if (RefreshMenuToken(seen, same, view, options, receipt) is string staleStatus) return staleStatus;
-                if (!options["enabled"].Values<string>().Contains("use")) return "option_unavailable";
-                if (!(request["target_ids"] is JArray candidates) || candidates.Count==0 || candidates.Count>64 ||
-                    candidates.Any(n=>n.Type!=JTokenType.Integer || (long)n<=0 || (long)n>int.MaxValue)) return "invalid_targets";
-                var targets=new JArray();
-                foreach (int candidate in candidates.Values<int>().Distinct())
-                {
-                    string state=TargetStatus(item,candidate,out var targetItem);
-                    var row=new JObject { ["id"]=candidate, ["status"]=state };
-                    if (state=="available") row["name"]=targetItem.GetDisplayName(true);
-                    targets.Add(row);
-                }
-                receipt["targets"]=targets;
-                receipt["menu_token"]=token;
-                return "observed";
-            }
+                return ReadMenuTargets(item, view, options, seen, same, token, request, receipt);
             if ((string)request["mode"] != "choose") return "invalid_action";
+            return ChooseItemMenu(id, item, view, options, seen, same, token, request, receipt);
+        }
+
+        private string ReadItemMenu(GameItem item, JObject view, JObject options, bool seen, bool same, string token, JObject receipt)
+        {
+            if (!seen || !same) DescribeFilter(item,receipt);
+            var priorRemoval = seen ? previousItemMenu["options"]["removal"] : null;
+            if (!JToken.DeepEquals(priorRemoval,options["removal"]))
+                receipt["removal"] = options["removal"]?.DeepClone() ?? JValue.CreateNull();
+            if (!seen) receipt["base_actions"] = BaseItemMenu();
+            if (seen && same && !itemMenuUsed) { receipt["menu_token"]=token; return "unchanged"; }
+            if (seen)
+            {
+                var old = previousItemMenu["options"];
+                receipt["added"] = new JArray(options["enabled"].Values<string>().Except(old["enabled"].Values<string>()));
+                receipt["removed"] = new JArray(old["enabled"].Values<string>().Except(options["enabled"].Values<string>()));
+                var labelChanges = new JObject();
+                foreach (var key in MenuVerbs)
+                    if (!JToken.DeepEquals(old["labels"][key],options["labels"][key]))
+                        labelChanges[key] = options["labels"][key]?.DeepClone() ?? JValue.CreateNull();
+                if (labelChanges.HasValues) receipt["label_changes"] = labelChanges;
+            }
+            else { receipt["enabled"]=options["enabled"]; receipt["labels"]=options["labels"]; }
+            if (!same || itemMenuUsed) itemMenuToken = Guid.NewGuid().ToString("N");
+            itemMenuUsed = false;
+            previousItemMenu = view;
+            receipt["menu_token"] = itemMenuToken;
+            return "observed";
+        }
+
+        private string ReadMenuTargets(GameItem item, JObject view, JObject options, bool seen, bool same, string token, JObject request, JObject receipt)
+        {
+            if (RefreshMenuToken(seen, same, view, options, receipt) is string staleStatus) return staleStatus;
+            if (!options["enabled"].Values<string>().Contains("use")) return "option_unavailable";
+            if (!(request["target_ids"] is JArray candidates) || candidates.Count==0 || candidates.Count>64 ||
+                candidates.Any(n=>n.Type!=JTokenType.Integer || (long)n<=0 || (long)n>int.MaxValue)) return "invalid_targets";
+            var targets=new JArray();
+            foreach (int candidate in candidates.Values<int>().Distinct())
+            {
+                string state=TargetStatus(item,candidate,out var targetItem);
+                var row=new JObject { ["id"]=candidate, ["status"]=state };
+                if (state=="available") row["name"]=targetItem.GetDisplayName(true);
+                targets.Add(row);
+            }
+            receipt["targets"]=targets;
+            receipt["menu_token"]=token;
+            return "observed";
+        }
+
+        private string ChooseItemMenu(int id, GameItem item, JObject view, JObject options, bool seen, bool same, string token, JObject request, JObject receipt)
+        {
             if (RefreshMenuToken(seen, same, view, options, receipt) is string chooseStale) return chooseStale;
             string verb = (string)request["verb"];
             if (!options["enabled"].Values<string>().Contains(verb)) return "option_unavailable";

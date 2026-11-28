@@ -118,6 +118,13 @@ def transaction(database):
             _INITIALIZED_DBS.add(resolved)
 
 
+def record_desk_visit(database, raw):
+    if isinstance(raw, dict) and raw.get("status") == "observed":
+        desk = raw.get("counter") or {}
+        record_visited_client(database, raw.get("slot"), desk.get("customer_id"), desk.get("visit"),
+                              raw.get("day"), raw.get("generation"))
+
+
 def record_visited_client(database, slot, identifier, visit, day, generation):
     if database is None or slot is None or not generation or not identifier or not visit or day is None:
         return

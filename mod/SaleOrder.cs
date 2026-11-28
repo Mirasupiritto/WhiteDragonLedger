@@ -181,6 +181,31 @@ namespace WhiteDragon.Ledger
             EndOrder(reason);
         }
 
+        private void ClearOrderTable(HashSet<GameItem> exclude)
+        {
+            if (ClearNonOrderBackTable(exclude, orderClearedItems) > 0)
+            {
+                FlushChanges();
+                orderRevision = sequence;
+            }
+        }
+
+        private static void DescribeInventoryReturn(JObject row, GameItem item)
+        {
+            row["returned_to"] = "inventory";
+            if (ContrabandHelper.IsContraband(item)) row["contraband_outside_bay"] = true;
+        }
+
+        private static string PriceFloorRefusal(long quote, JToken spec)
+        {
+            return quote < (long)spec["min_price"] ? "below_minimum" : null;
+        }
+
+        private JToken OrderBudget()
+        {
+            return merchant.useClientBudget ? (JToken)merchant.GetBudget() : JValue.CreateNull();
+        }
+
         private void OrderBundleStep()
         {
             if (saleSceneRevision != sceneRevision || (stagedBundle.Count == 0 && orderRevision != sequence))
@@ -202,94 +227,91 @@ namespace WhiteDragon.Ledger
                 }
             }
             if (!SaleTabletReady()) return;
-            if (stagedBundle.Count == 0)
+            if (stagedBundle.Count == 0) StageBundle(rows, table);
+            else SettleBundle(rows);
+        }
+
+        private void StageBundle(JArray rows, GameInventory table)
+        {
+            ClearOrderTable(null);
+            if (table.childItems.Count != 0 || table.IsInsertLocked())
             {
-                if (ClearNonOrderBackTable(null, orderClearedItems) > 0)
+                if (table.IsInsertLocked() && table.childItems.Count == 0) blockedOrderReason = "table_insert_locked";
+                StopBundle("counter_unavailable");
+                return;
+            }
+            var toStage = new List<GameItem>(rows.Count);
+            var origins = new List<GameInventory>(rows.Count);
+            var fromContainers = new Dictionary<GameItem, JObject>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                int id = (int)rows[i]["item_id"];
+                GameItem bay = null;
+                string area = null;
+                if (!itemsById.TryGetValue(id, out var item) || !GeneralHelper.IsItemOwned(item) ||
+                    item.parentInventory == null ||
+                    !((areas.TryGetValue(item.parentInventory, out area) && (area == "inventory" || area == "showcase")) ||
+                      (bay = BayContainerOf(item.parentInventory)) != null))
+                { StopBundle("source_changed"); return; }
+                if (GeneralHelper.IsItemLocked(item) || !item.MayRemove() || item.parentInventory.IsRemoveLocked())
                 {
-                    FlushChanges();
-                    orderRevision = sequence;
-                }
-                if (table.childItems.Count != 0 || table.IsInsertLocked())
-                {
-                    if (table.IsInsertLocked() && table.childItems.Count == 0) blockedOrderReason = "table_insert_locked";
+                    blockedSourceItem = item;
+                    blockedOrderReason = "source_item_locked";
                     StopBundle("counter_unavailable");
                     return;
                 }
-                var toStage = new List<GameItem>(rows.Count);
-                var origins = new List<GameInventory>(rows.Count);
-                var fromContainers = new Dictionary<GameItem, JObject>();
-                for (int i = 0; i < rows.Count; i++)
-                {
-                    int id = (int)rows[i]["item_id"];
-                    GameItem bay = null;
-                    string area = null;
-                    if (!itemsById.TryGetValue(id, out var item) || !GeneralHelper.IsItemOwned(item) ||
-                        item.parentInventory == null ||
-                        !((areas.TryGetValue(item.parentInventory, out area) && (area == "inventory" || area == "showcase")) ||
-                          (bay = BayContainerOf(item.parentInventory)) != null))
-                    { StopBundle("source_changed"); return; }
-                    if (GeneralHelper.IsItemLocked(item) || !item.MayRemove() || item.parentInventory.IsRemoveLocked())
-                    {
-                        blockedSourceItem = item;
-                        blockedOrderReason = "source_item_locked";
-                        StopBundle("counter_unavailable");
-                        return;
-                    }
-                    toStage.Add(item);
-                    origins.Add(item.parentInventory);
-                    if (bay != null) fromContainers[item] = FromContainerJson(bay);
-                }
-                for (int i = 0; i < toStage.Count; i++)
-                {
-                    var item = toStage[i];
-                    var origin = origins[i];
-                    int qty = item.unitCount;
-                    ModHelper.MoveItemToBackCounter(item);
-                    if (item.parentInventory != table)
-                    {
-                        var fellBack = new bool[stagedBundle.Count];
-                        for (int j = stagedBundle.Count - 1; j >= 0; j--)
-                            fellBack[j] = ReturnToOriginWithFallback(stagedBundle[j], bundleOrigins[stagedBundle[j]]);
-                        FlushChanges();
-                        for (int j = 0; j < stagedBundle.Count; j++)
-                        {
-                            var rolled = (JObject)rows[j].DeepClone();
-                            var prev = stagedBundle[j];
-                            rolled["kind"] = prev.identifier;
-                            if (fromContainers.TryGetValue(prev, out var fcPrev)) rolled["from_container"] = fcPrev.DeepClone();
-                            rolled["actual_area"] = AreaOfInventory(prev.parentInventory);
-                            bool returned = prev.parentInventory == bundleOrigins[prev] || fellBack[j];
-                            if (fellBack[j])
-                            {
-                                rolled["returned_to"] = "inventory";
-                                if (ContrabandHelper.IsContraband(prev)) rolled["contraband_outside_bay"] = true;
-                            }
-                            rolled["status"] = returned ? "returned_placement_failed" : "return_unconfirmed";
-                            results.Add(rolled);
-                        }
-                        var failed = (JObject)rows[i].DeepClone();
-                        failed["kind"] = item.identifier;
-                        failed["actual_area"] = item.parentInventory != null && areas.TryGetValue(item.parentInventory, out var fa)
-                            ? (JToken)fa : JValue.CreateNull();
-                        failed["status"] = "placement_failed";
-                        results.Add(failed);
-                        EndOrder("placement_failed");
-                        return;
-                    }
-                    stagedBundle.Add(item);
-                    bundleOrigins[item] = origin;
-                    if (fromContainers.TryGetValue(item, out var fc)) bundleFromContainers[item] = fc;
-                    bundleQuantities[item] = qty;
-                }
-                FlushChanges();
-                orderRevision = sequence;
-                ReportSaleStage("staged");
-                return;
+                toStage.Add(item);
+                origins.Add(item.parentInventory);
+                if (bay != null) fromContainers[item] = FromContainerJson(bay);
             }
+            for (int i = 0; i < toStage.Count; i++)
+            {
+                var item = toStage[i];
+                var origin = origins[i];
+                int qty = item.unitCount;
+                ModHelper.MoveItemToBackCounter(item);
+                if (item.parentInventory != table)
+                {
+                    var fellBack = new bool[stagedBundle.Count];
+                    for (int j = stagedBundle.Count - 1; j >= 0; j--)
+                        fellBack[j] = ReturnToOriginWithFallback(stagedBundle[j], bundleOrigins[stagedBundle[j]]);
+                    FlushChanges();
+                    for (int j = 0; j < stagedBundle.Count; j++)
+                    {
+                        var rolled = (JObject)rows[j].DeepClone();
+                        var prev = stagedBundle[j];
+                        rolled["kind"] = prev.identifier;
+                        if (fromContainers.TryGetValue(prev, out var fcPrev)) rolled["from_container"] = fcPrev.DeepClone();
+                        rolled["actual_area"] = AreaOfInventory(prev.parentInventory);
+                        bool returned = prev.parentInventory == bundleOrigins[prev] || fellBack[j];
+                        if (fellBack[j]) DescribeInventoryReturn(rolled, prev);
+                        rolled["status"] = returned ? "returned_placement_failed" : "return_unconfirmed";
+                        results.Add(rolled);
+                    }
+                    var failed = (JObject)rows[i].DeepClone();
+                    failed["kind"] = item.identifier;
+                    failed["actual_area"] = item.parentInventory != null && areas.TryGetValue(item.parentInventory, out var fa)
+                        ? (JToken)fa : JValue.CreateNull();
+                    failed["status"] = "placement_failed";
+                    results.Add(failed);
+                    EndOrder("placement_failed");
+                    return;
+                }
+                stagedBundle.Add(item);
+                bundleOrigins[item] = origin;
+                if (fromContainers.TryGetValue(item, out var fc)) bundleFromContainers[item] = fc;
+                bundleQuantities[item] = qty;
+            }
+            FlushChanges();
+            orderRevision = sequence;
+            ReportSaleStage("staged");
+        }
 
+        private void SettleBundle(JArray rows)
+        {
             var store = PlayerStore.Instance;
             long totalQuote = 0;
-            JToken budgetBefore = merchant.useClientBudget ? (JToken)merchant.GetBudget() : JValue.CreateNull();
+            JToken budgetBefore = OrderBudget();
             var seenKinds = new HashSet<string>();
             string bundleRefusal = null;
             var quotes = new long[rows.Count];
@@ -304,7 +326,7 @@ namespace WhiteDragon.Ledger
                 bool eligible = store.CanSellThisItem(item, true);
                 bool duplicateVariety = merchant.isRequireVariety && !seenKinds.Add(item.identifier);
                 string itemRefusal = !eligible ? "declined" : duplicateVariety ? "duplicate_variety" :
-                    quote < (long)spec["min_price"] ? "below_minimum" : null;
+                    PriceFloorRefusal(quote, spec);
                 refusals[i] = itemRefusal;
                 if (bundleRefusal == null && itemRefusal != null) bundleRefusal = itemRefusal;
             }
@@ -317,7 +339,7 @@ namespace WhiteDragon.Ledger
                     fellBack[i] = ReturnToOriginWithFallback(stagedBundle[i], bundleOrigins[stagedBundle[i]]);
                 FlushChanges();
                 bool allReturned = true;
-                JToken budgetAfter = merchant.useClientBudget ? (JToken)merchant.GetBudget() : JValue.CreateNull();
+                JToken budgetAfter = OrderBudget();
                 for (int i = 0; i < rows.Count; i++)
                 {
                     var row = (JObject)rows[i].DeepClone();
@@ -330,11 +352,7 @@ namespace WhiteDragon.Ledger
                     bool returned = item.parentInventory == bundleOrigins[item] || fellBack[i];
                     if (!returned) allReturned = false;
                     row["actual_area"] = AreaOfInventory(item.parentInventory);
-                    if (fellBack[i])
-                    {
-                        row["returned_to"] = "inventory";
-                        if (ContrabandHelper.IsContraband(item)) row["contraband_outside_bay"] = true;
-                    }
+                    if (fellBack[i]) DescribeInventoryReturn(row, item);
                     row["status"] = returned ? "returned_" + (refusals[i] ?? bundleRefusal) : "return_unconfirmed";
                     results.Add(row);
                 }
@@ -357,7 +375,7 @@ namespace WhiteDragon.Ledger
                     allSold = false;
             }
             bool cashMatches = store.playerCash - beforeCash == totalReceived;
-            JToken finalBudget = merchant.useClientBudget ? (JToken)merchant.GetBudget() : JValue.CreateNull();
+            JToken finalBudget = OrderBudget();
             for (int i = 0; i < rows.Count; i++)
             {
                 var row = (JObject)rows[i].DeepClone();
@@ -416,64 +434,65 @@ namespace WhiteDragon.Ledger
                 staged.parentInventory != table || staged.unitCount != stagedQuantity || GeneralHelper.IsItemOwned(staged) == buying))
             { StopLine("counter_changed"); return; }
             if (!SaleTabletReady()) return;
-            if (staged == null)
+            if (staged == null) StageOrderLine(spec, rows, table, buying, onTable);
+            else SettleOrderLine(spec, rows, buying);
+        }
+
+        private void StageOrderLine(JToken spec, JArray rows, GameInventory table, bool buying, bool onTable)
+        {
+            int id = (int)rows[index]["item_id"];
+            HashSet<GameItem> exclude = null;
+            if ((onTable || buying) && itemsById.TryGetValue(id, out var preItem) && preItem.parentInventory == table)
+                exclude = new HashSet<GameItem> { preItem };
+            ClearOrderTable(exclude);
+            line = (JObject)spec.DeepClone();
+            GameItem bay = null;
+            string area = null;
+            bool validArea = itemsById.TryGetValue(id, out var item) && GeneralHelper.IsItemOwned(item) != buying &&
+                item.parentInventory != null &&
+                (areas.TryGetValue(item.parentInventory, out area)
+                    ? (onTable ? area == "back" : buying ? area == "front" || area == "back" : area == "inventory" || area == "showcase")
+                    : (!onTable && !buying && (bay = BayContainerOf(item.parentInventory)) != null));
+            if (!validArea) { StopLine("source_changed"); return; }
+            line["kind"] = item.identifier;
+            line["actual_area"] = bay != null ? (JToken)("bay:" + LocalId(bay)) : area;
+            if (bay != null) line["from_container"] = FromContainerJson(bay);
+            if (!buying && blockedKinds.Contains(item.identifier))
             {
-                int id = (int)rows[index]["item_id"];
-                HashSet<GameItem> exclude = null;
-                if ((onTable || buying) && itemsById.TryGetValue(id, out var preItem) && preItem.parentInventory == table)
-                    exclude = new HashSet<GameItem> { preItem };
-                if (ClearNonOrderBackTable(exclude, orderClearedItems) > 0)
-                {
-                    FlushChanges();
-                    orderRevision = sequence;
-                }
-                line = (JObject)spec.DeepClone();
-                GameItem bay = null;
-                string area = null;
-                bool validArea = itemsById.TryGetValue(id, out var item) && GeneralHelper.IsItemOwned(item) != buying &&
-                    item.parentInventory != null &&
-                    (areas.TryGetValue(item.parentInventory, out area)
-                        ? (onTable ? area == "back" : buying ? area == "front" || area == "back" : area == "inventory" || area == "showcase")
-                        : (!onTable && !buying && (bay = BayContainerOf(item.parentInventory)) != null));
-                if (!validArea) { StopLine("source_changed"); return; }
-                line["kind"] = item.identifier;
-                line["actual_area"] = bay != null ? (JToken)("bay:" + LocalId(bay)) : area;
-                if (bay != null) line["from_container"] = FromContainerJson(bay);
-                if (!buying && blockedKinds.Contains(item.identifier))
-                {
-                    line["status"] = "skipped_same_kind_budget";
-                    FinishLine();
-                    return;
-                }
-                if (onTable)
-                {
-                    var visible = TableQuote();
-                    if (visible == null || (int)visible["item_id"] != id || (bool)visible["allowed"] == false ||
-                        (string)visible["side"] != (string)spec["side"] || (long)visible["price"] != (long)spec["exact_price"])
-                    { line["quote"] = visible?["price"]; StopLine("quote_changed"); return; }
-                }
-                bool placed = item.parentInventory == table;
-                if (placed ? table.childItems.Count != 1 : table.childItems.Count != 0 || table.IsInsertLocked() || !item.MayRemove())
-                {
-                    if (!placed && table.childItems.Count == 0)
-                    {
-                        blockedSourceItem = item;
-                        blockedOrderReason = table.IsInsertLocked() ? "table_insert_locked" : "source_item_locked";
-                    }
-                    StopLine("counter_unavailable");
-                    return;
-                }
-                original = item.parentInventory;
-                staged = item;
-                stagedQuantity = item.unitCount;
-                if (!placed) ModHelper.MoveItemToBackCounter(item);
-                FlushChanges();
-                orderRevision = sequence;
-                if (item.parentInventory != table) StopLine("placement_failed");
-                else ReportSaleStage("staged");
+                line["status"] = "skipped_same_kind_budget";
+                FinishLine();
                 return;
             }
+            if (onTable)
+            {
+                var visible = TableQuote();
+                if (visible == null || (int)visible["item_id"] != id || (bool)visible["allowed"] == false ||
+                    (string)visible["side"] != (string)spec["side"] || (long)visible["price"] != (long)spec["exact_price"])
+                { line["quote"] = visible?["price"]; StopLine("quote_changed"); return; }
+            }
+            bool placed = item.parentInventory == table;
+            if (placed ? table.childItems.Count != 1 : table.childItems.Count != 0 || table.IsInsertLocked() || !item.MayRemove())
+            {
+                if (!placed && table.childItems.Count == 0)
+                {
+                    blockedSourceItem = item;
+                    blockedOrderReason = table.IsInsertLocked() ? "table_insert_locked" : "source_item_locked";
+                }
+                StopLine("counter_unavailable");
+                return;
+            }
+            original = item.parentInventory;
+            staged = item;
+            stagedQuantity = item.unitCount;
+            if (!placed) ModHelper.MoveItemToBackCounter(item);
+            FlushChanges();
+            orderRevision = sequence;
+            if (item.parentInventory != table) StopLine("placement_failed");
+            else ReportSaleStage("staged");
+        }
 
+        private void SettleOrderLine(JToken spec, JArray rows, bool buying)
+        {
             if (PlayerStore.Instance.GetCurrentlyNegociatedItem() != staged)
             { StopLine("counter_changed"); return; }
 
@@ -481,7 +500,7 @@ namespace WhiteDragon.Ledger
             long quote = staged.GetNegociatedValue();
             line["quote"] = quote;
             line["price_source"] = "table_quote";
-            line["budget_before"] = merchant.useClientBudget ? (JToken)merchant.GetBudget() : JValue.CreateNull();
+            line["budget_before"] = OrderBudget();
             if (buying)
             {
                 BuyOrderLine(spec, quote);
@@ -490,7 +509,7 @@ namespace WhiteDragon.Ledger
             bool otherwiseEligible = store.CanSellThisItem(staged, true);
             bool overBudget = otherwiseEligible && merchant.useClientBudget && quote > merchant.GetBudget();
             string refusal = spec["exact_price"] != null && (long)spec["exact_price"] != quote ? "quote_changed" : overBudget ? "over_budget" : !otherwiseEligible ? "declined" :
-                quote < (long)rows[index]["min_price"] ? "below_minimum" : null;
+                PriceFloorRefusal(quote, rows[index]);
             if (refusal != null)
             {
                 bool fellBack = ReturnToOriginWithFallback(staged, original);
@@ -498,11 +517,7 @@ namespace WhiteDragon.Ledger
                 if (staged.parentInventory != original && !fellBack) { StopLine("return_unconfirmed"); return; }
                 line["status"] = "returned_" + refusal;
                 line["actual_area"] = AreaOfInventory(staged.parentInventory);
-                if (fellBack)
-                {
-                    line["returned_to"] = "inventory";
-                    if (ContrabandHelper.IsContraband(staged)) line["contraband_outside_bay"] = true;
-                }
+                if (fellBack) DescribeInventoryReturn(line, staged);
                 if (overBudget && (bool?)order["stop_same_kind_on_budget"] == true) blockedKinds.Add(staged.identifier);
                 FinishLine();
                 return;

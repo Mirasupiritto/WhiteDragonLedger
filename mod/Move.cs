@@ -70,6 +70,15 @@ namespace WhiteDragon.Ledger
             return true;
         }
 
+        private sealed class MoveRoute
+        {
+            public string Source, Destination;
+            public GameItem SourceBay, DestBay, Machine, Item;
+            public GameInventory SourceBayGrid, DestBayGrid, Target;
+            public GameSlotInventory Container;
+            public bool Loading, StockMove, BayMove, HiddenMove, TrashMove;
+        }
+
         private JObject ExecuteMove(JObject request)
         {
             if ((long)request["expires_ms"] < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
@@ -78,38 +87,54 @@ namespace WhiteDragon.Ledger
                 return Receipt(request, "stale_observation");
 
             int id = (int)request["item_id"];
-            string source = (string)request["source"], destination = (string)request["destination"];
-            TryParseBayArea(source, out var sourceBay, out var sourceBayGrid);
-            TryParseBayArea(destination, out var destBay, out var destBayGrid);
-            bool bayMove = sourceBay != null || destBay != null;
-            bool trashMove = destination == "trash" || source == "trash";
-            bool stockMove=(source=="inventory" && destination=="showcase") || (source=="showcase" && destination=="inventory");
-            bool hiddenMove = source == "hidden" || destination == "hidden";
-            if ((stockMove || bayMove) && request["visit"]!=null && (string)request["visit"]!=visitId)
+            var route = ResolveRoute(request);
+            var blocked = ValidateSource(request, id, route);
+            if (blocked != null) return blocked;
+            blocked = CheckDestinationSpace(request, route);
+            if (blocked != null) return blocked;
+            return PlaceItem(request, route, id);
+        }
+
+        private MoveRoute ResolveRoute(JObject request)
+        {
+            var route = new MoveRoute();
+            route.Source = (string)request["source"];
+            route.Destination = (string)request["destination"];
+            TryParseBayArea(route.Source, out route.SourceBay, out route.SourceBayGrid);
+            TryParseBayArea(route.Destination, out route.DestBay, out route.DestBayGrid);
+            route.BayMove = route.SourceBay != null || route.DestBay != null;
+            route.TrashMove = route.Destination == "trash" || route.Source == "trash";
+            route.StockMove=(route.Source=="inventory" && route.Destination=="showcase") || (route.Source=="showcase" && route.Destination=="inventory");
+            route.HiddenMove = route.Source == "hidden" || route.Destination == "hidden";
+            return route;
+        }
+
+        private JObject ValidateSource(JObject request, int id, MoveRoute route)
+        {
+            if ((route.StockMove || route.BayMove) && request["visit"]!=null && (string)request["visit"]!=visitId)
                 return Receipt(request, visitId==null ? "customer_left" : "customer_replaced");
-            itemsById.TryGetValue(id, out var item);
-            var shop = EmporiumEntry.Instance;
-            bool validArea = source == "inventory" || source == "showcase" || source == "front" || source == "back" || source == "hidden" || source == "trash" || sourceBay != null;
-            bool allowAlreadyAtDest = destination == "inventory" || destination == "showcase" || destination == "hidden" || destination == "trash" || destBay != null ||
-                (destination == "back" && request["visit"] != null && (string)request["visit"] == visitId);
-            if (validArea && allowAlreadyAtDest && source != destination && (int)request["revision"] <= sequence &&
-                item?.parentInventory != null &&
-                (GeneralHelper.IsItemOwned(item) || (source == "front" && destination == "back")) &&
-                ((destBayGrid != null && item.parentInventory == destBayGrid) ||
-                 (destination == "trash" && TrashGrid(shop)?.childItems.Contains(item) == true) ||
-                 (areas.TryGetValue(item.parentInventory, out var current) && current == destination)))
+            itemsById.TryGetValue(id, out route.Item);
+            bool validArea = route.Source == "inventory" || route.Source == "showcase" || route.Source == "front" || route.Source == "back" || route.Source == "hidden" || route.Source == "trash" || route.SourceBay != null;
+            bool allowAlreadyAtDest = route.Destination == "inventory" || route.Destination == "showcase" || route.Destination == "hidden" || route.Destination == "trash" || route.DestBay != null ||
+                (route.Destination == "back" && request["visit"] != null && (string)request["visit"] == visitId);
+            if (validArea && allowAlreadyAtDest && route.Source != route.Destination && (int)request["revision"] <= sequence &&
+                route.Item?.parentInventory != null &&
+                (GeneralHelper.IsItemOwned(route.Item) || (route.Source == "front" && route.Destination == "back")) &&
+                ((route.DestBayGrid != null && route.Item.parentInventory == route.DestBayGrid) ||
+                 (route.Destination == "trash" && IsInTrash(route.Item)) ||
+                 (areas.TryGetValue(route.Item.parentInventory, out var current) && current == route.Destination)))
             {
                 var settled = Receipt(request, "already_in_destination");
-                settled["actual_area"] = destination;
-                settled["quantity"] = item.unitCount;
+                settled["actual_area"] = route.Destination;
+                settled["quantity"] = route.Item.unitCount;
                 return settled;
             }
             if ((int)request["revision"] != sequence) return Receipt(request, "stale_observation");
-            if (item == null || item.parentInventory == null)
+            if (route.Item == null || route.Item.parentInventory == null)
                 return Receipt(request, "source_changed");
-            if (source == "front" || source == "back" || destination == "front" || destination == "back")
-                return MoveCounterStock(request,item,source,destination);
-            if (destination == "purifier" && request["machine_id"] != null &&
+            if (route.Source == "front" || route.Source == "back" || route.Destination == "front" || route.Destination == "back")
+                return MoveCounterStock(request,route.Item,route.Source,route.Destination);
+            if (route.Destination == "purifier" && request["machine_id"] != null &&
                 itemsById.TryGetValue((int)request["machine_id"], out var portable) && portable?.identifier == "portable_water_purifier" &&
                 GeneralHelper.IsItemEffectivelyOwned(portable) && StockLocation(portable) != null)
             {
@@ -120,11 +145,11 @@ namespace WhiteDragon.Ledger
             }
             if (phase != "CLOSED" && phase != "MORNING")
             {
-                bool allowedOpenMove = stockMove || (bayMove && !hiddenMove) || (trashMove && !hiddenMove) ||
-                    (hiddenMove && phase == "OPEN" && !PlayerStore.Instance.IsClientPresent());
+                bool allowedOpenMove = route.StockMove || (route.BayMove && !route.HiddenMove) || (route.TrashMove && !route.HiddenMove) ||
+                    (route.HiddenMove && phase == "OPEN" && !PlayerStore.Instance.IsClientPresent());
                 if (!allowedOpenMove || phase != "OPEN")
                 {
-                    if (hiddenMove)
+                    if (route.HiddenMove)
                     {
                         var blocked = Receipt(request, "transfer_blocked");
                         blocked["reason"] = phase == "OPEN" && PlayerStore.Instance.IsClientPresent()
@@ -134,8 +159,8 @@ namespace WhiteDragon.Ledger
                     return Receipt(request, "shop_open");
                 }
                 var entry=EmporiumEntry.Instance;
-                bool needInv = stockMove || source == "inventory" || destination == "inventory";
-                bool needShowcase = stockMove || source == "showcase" || destination == "showcase";
+                bool needInv = route.StockMove || route.Source == "inventory" || route.Destination == "inventory";
+                bool needShowcase = route.StockMove || route.Source == "showcase" || route.Destination == "showcase";
                 if ((needShowcase && !entry.showcaseWindow.IsVisible()) || (needInv && !entry.invWindow.IsVisible()) || Interactable.isPaused)
                 {
                     var blocked=Receipt(request,"transfer_blocked");
@@ -143,7 +168,7 @@ namespace WhiteDragon.Ledger
                     return blocked;
                 }
             }
-            if (hiddenMove)
+            if (route.HiddenMove)
             {
                 if (StorePoster.Instance == null || !StorePoster.Instance.isPulled)
                 {
@@ -153,75 +178,80 @@ namespace WhiteDragon.Ledger
                     return blocked;
                 }
             }
-            GameSlotInventory container = null;
-            GameItem machine = null;
-            bool loading = destination == "purifier";
-            if (source == "purifier" || loading)
+
+            route.Loading = route.Destination == "purifier";
+            if (route.Source == "purifier" || route.Loading)
             {
-                if (request["machine_id"] == null || (loading ? source != "inventory" && source != "showcase" : destination != "inventory"))
+                if (request["machine_id"] == null || (route.Loading ? route.Source != "inventory" && route.Source != "showcase" : route.Destination != "inventory"))
                     return Receipt(request, "invalid_route");
-                if (!itemsById.TryGetValue((int)request["machine_id"], out machine) || !purifiers.Contains(machine) ||
-                    machine.parentInventory == null || !areas.ContainsKey(machine.parentInventory) ||
-                    !GeneralHelper.IsItemOwned(machine)) return Receipt(request, "machine_changed");
-                container = MachineHelper.GetBodyStorage(machine, 2) as GameSlotInventory;
-                if (container == null) return Receipt(request, "machine_changed");
-                if (loading)
+                if (!itemsById.TryGetValue((int)request["machine_id"], out route.Machine) || !purifiers.Contains(route.Machine) ||
+                    route.Machine.parentInventory == null || !areas.ContainsKey(route.Machine.parentInventory) ||
+                    !GeneralHelper.IsItemOwned(route.Machine)) return Receipt(request, "machine_changed");
+                route.Container = MachineHelper.GetBodyStorage(route.Machine, 2) as GameSlotInventory;
+                if (route.Container == null) return Receipt(request, "machine_changed");
+                if (route.Loading)
                 {
-                    if (container.childItem == item && item.parentInventory == container)
+                    if (route.Container.childItem == route.Item && route.Item.parentInventory == route.Container)
                     {
                         var settled = Receipt(request, "already_in_destination");
                         settled["actual_area"] = "purifier";
-                        settled["quantity"] = item.unitCount;
+                        settled["quantity"] = route.Item.unitCount;
                         return settled;
                     }
-                    if (container.childItem != null) return Receipt(request, "purifier_occupied");
-                    if (!areas.TryGetValue(item.parentInventory, out var area) || area != source)
+                    if (route.Container.childItem != null) return Receipt(request, "purifier_occupied");
+                    if (!areas.TryGetValue(route.Item.parentInventory, out var area) || area != route.Source)
                         return Receipt(request, "source_changed");
-                    if (!item.IsTag("LIQUID_CONTAINER_TAG") || item.IsTag("WINE_CONTAINER_TAG"))
+                    if (!route.Item.IsTag("LIQUID_CONTAINER_TAG") || route.Item.IsTag("WINE_CONTAINER_TAG"))
                         return Receipt(request, "not_water_bottle");
                 }
-                else if (container.childItem != item || item.parentInventory != container)
+                else if (route.Container.childItem != route.Item || route.Item.parentInventory != route.Container)
                     return Receipt(request, "source_changed");
             }
             else
             {
-                bool validTrashRoute = trashMove && source != destination &&
-                    (destination == "trash" ? (source == "inventory" || source == "showcase" || source == "hidden" || sourceBay != null) :
-                     destination == "inventory");
-                bool validHiddenRoute = hiddenMove && source != destination &&
-                    (source == "hidden"
-                        ? (destination == "inventory" || destination == "showcase" || destination == "trash" || destBay != null)
-                        : (source == "inventory" || source == "showcase" || sourceBay != null));
-                bool validBayRoute = bayMove && source != destination &&
-                    (sourceBay != null ? (destination == "inventory" || destination == "showcase" || destination == "hidden" || destination == "trash" || destBay != null) :
-                     (source == "inventory" || source == "showcase" || source == "hidden"));
-                if (source == destination ||
-                    (!validHiddenRoute && !validBayRoute && !validTrashRoute && ((source != "inventory" && source != "showcase") ||
-                    (destination != "inventory" && destination != "showcase"))))
+                bool validTrashRoute = route.TrashMove && route.Source != route.Destination &&
+                    (route.Destination == "trash" ? (route.Source == "inventory" || route.Source == "showcase" || route.Source == "hidden" || route.SourceBay != null) :
+                     route.Destination == "inventory");
+                bool validHiddenRoute = route.HiddenMove && route.Source != route.Destination &&
+                    (route.Source == "hidden"
+                        ? (route.Destination == "inventory" || route.Destination == "showcase" || route.Destination == "trash" || route.DestBay != null)
+                        : (route.Source == "inventory" || route.Source == "showcase" || route.SourceBay != null));
+                bool validBayRoute = route.BayMove && route.Source != route.Destination &&
+                    (route.SourceBay != null ? (route.Destination == "inventory" || route.Destination == "showcase" || route.Destination == "hidden" || route.Destination == "trash" || route.DestBay != null) :
+                     (route.Source == "inventory" || route.Source == "showcase" || route.Source == "hidden"));
+                if (route.Source == route.Destination ||
+                    (!validHiddenRoute && !validBayRoute && !validTrashRoute && ((route.Source != "inventory" && route.Source != "showcase") ||
+                    (route.Destination != "inventory" && route.Destination != "showcase"))))
                     return Receipt(request, "invalid_route");
-                if (sourceBayGrid != null)
+                if (route.SourceBayGrid != null)
                 {
-                    if (item.parentInventory != sourceBayGrid)
+                    if (route.Item.parentInventory != route.SourceBayGrid)
                         return Receipt(request, "source_changed");
                 }
-                else if (source == "trash")
+                else if (route.Source == "trash")
                 {
-                    if (TrashGrid(shop)?.childItems.Contains(item) != true)
+                    if (!IsInTrash(route.Item))
                         return Receipt(request, "source_changed");
                 }
-                else if (!areas.TryGetValue(item.parentInventory, out var actual) || actual != source)
+                else if (!areas.TryGetValue(route.Item.parentInventory, out var actual) || actual != route.Source)
                     return Receipt(request, "source_changed");
             }
-            if (!GeneralHelper.IsItemOwned(item)) return Receipt(request, "not_owned");
-            if (destination == "trash")
+            if (!GeneralHelper.IsItemOwned(route.Item)) return Receipt(request, "not_owned");
+            return null;
+        }
+
+        private JObject CheckDestinationSpace(JObject request, MoveRoute route)
+        {
+            var shop = EmporiumEntry.Instance;
+            if (route.Destination == "trash")
             {
-                if (item.IsTag(GeneralHelper.IMPORTANT_TAG))
+                if (route.Item.IsTag(GeneralHelper.IMPORTANT_TAG))
                 {
                     var blocked = Receipt(request, "transfer_blocked");
                     blocked["reason"] = "important_item";
                     return blocked;
                 }
-                if (item.IsTag(GeneralHelper.HAZARDOUS_WASTE_TAG) || IsHazardousWasteItem(item))
+                if (route.Item.IsTag(GeneralHelper.HAZARDOUS_WASTE_TAG) || IsHazardousWasteItem(route.Item))
                 {
                     var blocked = Receipt(request, "transfer_blocked");
                     blocked["reason"] = "hazardous_waste_cannot_trash";
@@ -230,50 +260,54 @@ namespace WhiteDragon.Ledger
                 if (TrashGrid(shop) == null)
                     return Receipt(request, "transfer_blocked");
             }
-            GameInventory target = loading ? (GameInventory)container :
-                destBayGrid != null ? destBayGrid :
-                destination == "trash" ? TrashGrid(shop) :
-                destination == "hidden" ? shop.hiddenElement :
-                destination == "showcase" ? shop.showcaseElement : shop.invElement;
-            if (item.parentInventory.IsRemoveLocked() || target.IsInsertLocked() || !item.MayRemove())
+            route.Target = route.Loading ? (GameInventory)route.Container :
+                route.DestBayGrid != null ? route.DestBayGrid :
+                route.Destination == "trash" ? TrashGrid(shop) :
+                route.Destination == "hidden" ? shop.hiddenElement :
+                route.Destination == "showcase" ? shop.showcaseElement : shop.invElement;
+            if (route.Item.parentInventory.IsRemoveLocked() || route.Target.IsInsertLocked() || !route.Item.MayRemove())
                 return Receipt(request, "locked");
 
-            if ((destination == "showcase" || destination == "hidden" || destination == "trash" || destBayGrid != null) && !GraphUtils.CanAccept(target, item))
+            if ((route.Destination == "showcase" || route.Destination == "hidden" || route.Destination == "trash" || route.DestBayGrid != null) && !GraphUtils.CanAccept(route.Target, route.Item))
             {
-                if (destBayGrid != null && !IsSpaceFailure(target, item))
+                if (route.DestBayGrid != null && !IsSpaceFailure(route.Target, route.Item))
                 {
                     var rejected = Receipt(request, "rejected_by_container");
                     rejected["reason"] = "rejected_by_container";
-                    rejected["actual_area"] = source;
+                    rejected["actual_area"] = route.Source;
                     return rejected;
                 }
-                string fullCode = destination == "showcase" ? "showcase_full" : "no_space";
+                string fullCode = route.Destination == "showcase" ? "showcase_full" : "no_space";
                 var full = Receipt(request, fullCode);
-                full["reason"] = destination == "showcase" ? "showcase_full" : destination == "trash" ? "trash_full" : destBayGrid != null ? "bay_full" : "hidden_full";
-                full["actual_area"] = source;
-                AttachSpaceFailure(item, target, full);
+                full["reason"] = route.Destination == "showcase" ? "showcase_full" : route.Destination == "trash" ? "trash_full" : route.DestBayGrid != null ? "bay_full" : "hidden_full";
+                full["actual_area"] = route.Source;
+                AttachSpaceFailure(route.Item, route.Target, full);
                 return full;
             }
-            if (!loading && destination == "inventory" && shop.invElement != null && !GraphUtils.CanAccept(shop.invElement, item))
+            if (!route.Loading && route.Destination == "inventory" && shop.invElement != null && !GraphUtils.CanAccept(shop.invElement, route.Item))
             {
-                if (!IsSpaceFailure(shop.invElement, item)) return Receipt(request, "transfer_blocked");
+                if (!IsSpaceFailure(shop.invElement, route.Item)) return Receipt(request, "transfer_blocked");
                 var full = Receipt(request, "no_space");
                 full["reason"] = "inventory_full";
-                full["actual_area"] = source;
-                AttachSpaceFailure(item, shop.invElement, full);
+                full["actual_area"] = route.Source;
+                AttachSpaceFailure(route.Item, shop.invElement, full);
                 return full;
             }
+            return null;
+        }
 
+        private JObject PlaceItem(JObject request, MoveRoute route, int id)
+        {
             // The native placement routine enforces available space and slot rules.
-            int quantityBefore = item.unitCount;
-            var sourceInv = item.parentInventory;
-            int targetBefore = trashMove ? KindQuantity(target, item.identifier) : 0;
-            if (trashMove)
+            int quantityBefore = route.Item.unitCount;
+            var sourceInv = route.Item.parentInventory;
+            int targetBefore = route.TrashMove ? KindQuantity(route.Target, route.Item.identifier) : 0;
+            if (route.TrashMove)
             {
                 try
                 {
-                    if (destination == "trash") GraphUtils.TryAcceptOnce(target, item);
-                    else ModHelper.MoveItemToInventory(item);
+                    if (route.Destination == "trash") GraphUtils.TryAcceptOnce(route.Target, route.Item);
+                    else ModHelper.MoveItemToInventory(route.Item);
                 }
                 catch (NullReferenceException error)
                 {
@@ -281,64 +315,70 @@ namespace WhiteDragon.Ledger
                     Debug.LogWarning(error.ToString());
                 }
             }
-            else if (loading || destination == "hidden" || destBayGrid != null)
+            else if (route.Loading || route.Destination == "hidden" || route.DestBayGrid != null)
             {
-                if (!GraphUtils.CanAccept(container ?? target, item)) return Receipt(request, loading ? "slot_rejected" : "no_space");
-                GraphUtils.TryAcceptOnce(container ?? target, item);
+                if (!GraphUtils.CanAccept(route.Container ?? route.Target, route.Item)) return Receipt(request, route.Loading ? "slot_rejected" : "no_space");
+                GraphUtils.TryAcceptOnce(route.Container ?? route.Target, route.Item);
             }
-            else if (destination == "showcase") ModHelper.MoveItemToDisplayCase(item);
-            else ModHelper.MoveItemToInventory(item);
-            if (trashMove) TrashSummary(StoreStation.Instance.dayCounter);
-            changed.Add(item);
+            else if (route.Destination == "showcase") ModHelper.MoveItemToDisplayCase(route.Item);
+            else ModHelper.MoveItemToInventory(route.Item);
+            if (route.TrashMove) TrashSummary(StoreStation.Instance.dayCounter);
+            changed.Add(route.Item);
             ScanKnownIdentities();
             FlushChanges();
+            return ObserveOutcome(request, route, id, sourceInv, quantityBefore, targetBefore);
+        }
+
+        private JObject ObserveOutcome(JObject request, MoveRoute route, int id, GameInventory sourceInv, int quantityBefore, int targetBefore)
+        {
+            var shop = EmporiumEntry.Instance;
             string observed = null;
-            bool consumedByTarget = trashMove && item.parentInventory == null &&
-                !sourceInv.childItems.Contains(item) && KindQuantity(target, item.identifier) - targetBefore == quantityBefore;
-            if (destBayGrid != null && item.parentInventory == destBayGrid) observed = destination;
-            else if (destination == "trash" && ((target.childItems.Contains(item) && !sourceInv.childItems.Contains(item)) || consumedByTarget)) observed = "trash";
-            else if (sourceBayGrid != null && item.parentInventory == sourceBayGrid) observed = source;
-            else if (source == "trash" && TrashGrid(shop).childItems.Contains(item)) observed = "trash";
-            else if (source == "trash" && (target.childItems.Contains(item) || consumedByTarget)) observed = "inventory";
-            else if (item.parentInventory != null) areas.TryGetValue(item.parentInventory, out observed);
-            if (container != null && item.parentInventory == container) observed = "purifier";
-            bool sourceCleared = container == null || (loading ? container.childItem == item : container.childItem == null);
-            bool quantityMatches = item.unitCount == quantityBefore || consumedByTarget;
-            string status = sourceCleared && observed == destination && quantityMatches ? "moved" :
-                observed == source && item.unitCount == quantityBefore ? "not_moved" : "outcome_unknown";
-            var spaceTarget = !loading && destination == "showcase" ? target : !loading && destination == "inventory" ? shop.invElement : null;
-            if (status == "not_moved" && spaceTarget != null && !GraphUtils.CanAccept(spaceTarget, item) && IsSpaceFailure(spaceTarget, item))
-                status = destination == "showcase" ? "showcase_full" : "no_space";
+            bool consumedByTarget = route.TrashMove && route.Item.parentInventory == null &&
+                !sourceInv.childItems.Contains(route.Item) && KindQuantity(route.Target, route.Item.identifier) - targetBefore == quantityBefore;
+            if (route.DestBayGrid != null && route.Item.parentInventory == route.DestBayGrid) observed = route.Destination;
+            else if (route.Destination == "trash" && ((route.Target.childItems.Contains(route.Item) && !sourceInv.childItems.Contains(route.Item)) || consumedByTarget)) observed = "trash";
+            else if (route.SourceBayGrid != null && route.Item.parentInventory == route.SourceBayGrid) observed = route.Source;
+            else if (route.Source == "trash" && IsInTrash(route.Item)) observed = "trash";
+            else if (route.Source == "trash" && (route.Target.childItems.Contains(route.Item) || consumedByTarget)) observed = "inventory";
+            else if (route.Item.parentInventory != null) areas.TryGetValue(route.Item.parentInventory, out observed);
+            if (route.Container != null && route.Item.parentInventory == route.Container) observed = "purifier";
+            bool sourceCleared = route.Container == null || (route.Loading ? route.Container.childItem == route.Item : route.Container.childItem == null);
+            bool quantityMatches = route.Item.unitCount == quantityBefore || consumedByTarget;
+            string status = sourceCleared && observed == route.Destination && quantityMatches ? "moved" :
+                observed == route.Source && route.Item.unitCount == quantityBefore ? "not_moved" : "outcome_unknown";
+            var spaceTarget = !route.Loading && route.Destination == "showcase" ? route.Target : !route.Loading && route.Destination == "inventory" ? shop.invElement : null;
+            if (status == "not_moved" && spaceTarget != null && !GraphUtils.CanAccept(spaceTarget, route.Item) && IsSpaceFailure(spaceTarget, route.Item))
+                status = route.Destination == "showcase" ? "showcase_full" : "no_space";
             var result = Receipt(request, status);
             if (status == "showcase_full" || status == "no_space")
             {
-                result["reason"] = destination == "showcase" ? "showcase_full" : "inventory_full";
-                AttachSpaceFailure(item, spaceTarget, result);
+                result["reason"] = route.Destination == "showcase" ? "showcase_full" : "inventory_full";
+                AttachSpaceFailure(route.Item, spaceTarget, result);
             }
-            if (container != null)
+            if (route.Container != null)
             {
-                result["machine_key"] = machine.uniqueId;
-                result["bottle_key"] = item.uniqueId;
+                result["machine_key"] = route.Machine.uniqueId;
+                result["bottle_key"] = route.Item.uniqueId;
                 result["bottle_id"] = id;
-                if (loading)
+                if (route.Loading)
                 {
-                    result["slot_bottle_id"] = container.childItem == null ? JValue.CreateNull() : (JToken)LocalId(container.childItem);
-                    result["machine"] = machine.GetDisplayName(true);
+                    result["slot_bottle_id"] = route.Container.childItem == null ? JValue.CreateNull() : (JToken)LocalId(route.Container.childItem);
+                    result["machine"] = route.Machine.GetDisplayName(true);
                 }
-                else result["source_slot_empty"] = container.childItem == null;
+                else result["source_slot_empty"] = route.Container.childItem == null;
                 result["available_strips"] = AvailableStrips();
                 nextView = 0;
                 RefreshDesk();
             }
             else
             {
-                result["name"] = item.GetDisplayName(true);
-                result["kind"] = item.identifier;
+                result["name"] = route.Item.GetDisplayName(true);
+                result["kind"] = route.Item.identifier;
             }
-            if (BottleLabel(item) is string label) result["bottle_label"] = label;
-            if (sourceBay != null) result["from_container"] = FromContainerJson(sourceBay);
+            if (BottleLabel(route.Item) is string label) result["bottle_label"] = label;
+            if (route.SourceBay != null) result["from_container"] = FromContainerJson(route.SourceBay);
             result["actual_area"] = observed;
-            result["quantity"] = consumedByTarget ? quantityBefore : item.unitCount;
+            result["quantity"] = consumedByTarget ? quantityBefore : route.Item.unitCount;
             AttachReceiptIdentityChanges(result);
             return result;
         }
