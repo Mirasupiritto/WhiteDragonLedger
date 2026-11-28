@@ -5,7 +5,7 @@ from uuid import uuid4
 from command_transport import deterministic_id, is_hex32, read_command_receipt, replayed, submit_command
 from scene import read_scene, tool_region
 
-ACTION_REGIONS = {"scratch_card": "pawnshop", "shop_activity": "pawnshop", "travel_menu": "destination_selection", "explore": "afterhours"}
+ACTION_REGIONS = {"scratch_card": "pawnshop", "shop_activity": "pawnshop", "travel_menu": "destination_selection", "explore": "afterhours", "night_shop": "afterhours"}
 ACTION_REGIONS.update(choose_specialization="new_game", starting_perks="new_game_perks",
                       starting_difficulty="new_game_difficulty")
 REGIONS = {**ACTION_REGIONS, "feedback_box": "pawnshop", "get_specializations": "new_game", "get_travel_options": "destination_selection"}
@@ -140,6 +140,15 @@ def register(server, folder):
         """Read active destination cards. Select, previous, and next return the updated revision, view_token and view.
         Depart can select and depart in one call for any displayed available location_id; wait_for_scene confirms arrival."""
         return command(folder, "travel_menu", mode, session, revision, view_token, location_id=location_id)
+
+    @server.tool()
+    def night_shop(mode: Literal["read", "buy"] = "read", item_id: int | None = None, price: int | None = None,
+                   session: str = "", revision: int = 0, view_token: str = "") -> dict:
+        """Read night counter stock or buy one listed stack at its displayed price. Buy with the latest session,
+        revision and view_token. Check offer_changed for a new scale quote and purchased for cash_paid and actual_area."""
+        if mode == "buy" and (item_id is None or price is None or price < 0):
+            raise ValueError("buy requires item_id and the displayed price")
+        return command(folder, "night_shop", mode, session, revision, view_token, item_id=item_id, price=price)
 
     @server.tool()
     def explore(mode: Literal["read", "move", "open_bag", "close_bag", "scavenge", "return"] = "read",

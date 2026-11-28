@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 
 namespace WhiteDragon.Ledger
@@ -10,7 +11,19 @@ namespace WhiteDragon.Ledger
         public bool isAfterhoursIntroduced=true;
         public bool IsClientPresent() => currentClientInstance!=null;
     }
-    public partial class AfterhourLocation { public bool IsAvailable() => true; }
+    public partial class AfterhourLocation { public bool IsAvailable() => true; public bool ShowsStoreCounters => Id == "dr_jackson"; }
+    public partial class NegociationUIManager
+    {
+        public void BuyMultipleItem(List<GameItem> items)
+        {
+            foreach (var item in items)
+            {
+                PlayerStore.Instance.playerCash -= item.price;
+                item.owned = true;
+                item.To(EmporiumEntry.Instance.afterhourInventory);
+            }
+        }
+    }
     public partial class MapUIManager
     {
         public bool packing;
@@ -176,6 +189,37 @@ namespace WhiteDragon.Ledger
             Expect(ActOnJourney(r,receipt)=="departure_requested" && departures==2 &&
                 (string)receipt["destination"]=="forest","one-step select+depart on unselected available card");
             TransitUI.IsOpen=false;
+            map.Current=AfterhourLocation.Get("dr_jackson");
+            CanObserveStore();
+            bool wasFrontVisible = shop.frontInvWindow.visible, wasBackVisible = shop.backInvWindow.visible;
+            shop.frontInvWindow.visible = shop.backInvWindow.visible = shop.afterhourWindow.visible = true;
+            var nightOriginalClient = person.currentClientInstance;
+            person.currentClientInstance = new StoreClientInstance();
+            person.currentClientInstance.client.clientIntent = StoreClient.ClientIntent.MERCHANT;
+            int originalCash = person.playerCash;
+            person.playerCash = 287;
+            var offer = Item(9810, "smuggler_bay", 288);
+            offer.owned = false;
+            offer.To(shop.frontInvinvElement);
+            r=JourneyRequest("night_shop");
+            Expect(ActOnJourney(r,receipt) == "observed" && ((JArray)receipt["view"]["offers"]).Any(row =>
+                (int)row["item_id"] == offer.GetUniqueID() && (int)row["price"] == 288 && !(bool)row["can_afford"]),
+                "Y3 visible night offer quotes whole stack");
+            r["action"]="buy"; r["item_id"]=offer.GetUniqueID(); r["price"]=288; r["view_token"]=receipt["view_token"];
+            Expect(ActOnJourney(r,receipt) == "insufficient_cash" && !offer.owned, "Y3 insufficient cash keeps stock");
+            person.playerCash=400; offer.price=289; r["view_token"]=receipt["view_token"];
+            Expect(ActOnJourney(r,receipt) == "offer_changed" && person.playerCash==400, "Y3 changed price requires fresh token");
+            r["price"]=289; r["view_token"]=receipt["view_token"];
+            // The merchant's native scale callback can add markup after the shelf quote.
+            ModHelper.blockBackPlacement = candidate => { candidate.price=290; return false; };
+            Expect(ActOnJourney(r,receipt) == "offer_changed" && person.playerCash==400 && !offer.owned &&
+                offer.parentInventory==shop.backInvinvElement, "Y3 scale markup leaves item unpurchased for confirmation");
+            ModHelper.blockBackPlacement = null;
+            r["price"]=290; r["view_token"]=receipt["view_token"];
+            Expect(ActOnJourney(r,receipt) == "purchased" && (int)receipt["cash_paid"]==290 &&
+                (int)receipt["cash_after"]==110 && (string)receipt["actual_area"]=="ground", "Y3 night purchase confirms cash and landing");
+            shop.frontInvWindow.visible=wasFrontVisible; shop.backInvWindow.visible=wasBackVisible;
+            offer.To(null); person.playerCash=originalCash; person.currentClientInstance=nightOriginalClient;
             map.Current=AfterhourLocation.Get("dumping_ground");
             CanObserveStore();shop.afterhourWindow.visible=true;
             var loot=new GameItem {uniqueId=9801,identifier="scrap",
