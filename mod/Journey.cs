@@ -38,12 +38,42 @@ namespace WhiteDragon.Ledger
             string action = (string)request["action"];
             if (tool == "feedback_box" && action == "read" && sceneStatus == "ready" && currentLocation == ShopScene)
                 return ReadFeedbackBox((bool?)request["full"] == true, receipt);
-            JObject view;
-            GameItem card = null;
-            NightInventory night = null;
             bool choosing = tool == "specializations" && sceneStatus == SpecializationPicker && NewGameSpecializationUI.IsOpen;
             bool perks = tool == "starting_perks" && sceneStatus == PerkPicker && NewGamePerksUI.IsOpen;
             bool difficulty = tool == "starting_difficulty" && sceneStatus == DifficultyPicker && NewGameDifficultyUI.IsOpen;
+            var unavailable = ResolveJourneyView(tool, request, choosing, perks, difficulty, out var view, out var card, out var night);
+            if (unavailable != null) return unavailable;
+
+            if (action == "read")
+                return ReadJourney(view, request, receipt);
+            if (journeyToken == null || (string)request["view_token"] != journeyToken || !JToken.DeepEquals(view, journeyView))
+            {
+                if (tool != "night_shop") return "view_changed";
+                return RefreshNightOffer(receipt, "offer_changed");
+            }
+            journeyToken = null;
+            if (difficulty) return StartingDifficulty.Select(action, (string)request["difficulty_id"], receipt);
+            if (perks)
+                return ActOnStartingPerks(action, view, request, receipt);
+            if (choosing) return Specializations.Choose(action, (string)request["scenario_id"], receipt);
+            if (Interactable.isPaused || Time.timeScale <= 0f) return "paused";
+            if (tool == "night_shop")
+                return ActOnNightShop(action, request, receipt);
+            if (card != null)
+                return ActOnScratchCard(card, action, view, request, receipt);
+            if (night != null)
+                return ExploreLocation(night, request, receipt);
+            if (tool == "travel_menu")
+                return ActOnTravelMenu(action, request, receipt);
+            return ActInShop(action, view, request, receipt);
+        }
+
+        private string ResolveJourneyView(string tool, JObject request, bool choosing, bool perks, bool difficulty,
+            out JObject view, out GameItem card, out NightInventory night)
+        {
+            view = null;
+            card = null;
+            night = null;
             if (tool == "scratch_card" && sceneStatus == "ready" && currentLocation == ShopScene)
             {
                 if (!itemsById.TryGetValue((int)request["item_id"], out card) ||
@@ -82,89 +112,87 @@ namespace WhiteDragon.Ledger
                 view = night.View;
             }
             else return "unavailable_in_scene";
+            return null;
+        }
 
-            if (action == "read")
+        private string ReadJourney(JObject view, JObject request, JObject receipt)
+        {
+            // Each observation authorizes at most one action, even if the native UI changes asynchronously.
+            if (journeyToken == null || !JToken.DeepEquals(view, journeyView)) journeyToken = Guid.NewGuid().ToString("N");
+            journeyView = view;
+            receipt["view_token"] = journeyToken;
+            if ((string)request["view_token"] == journeyToken) return "unchanged";
+            receipt["view"] = view.DeepClone();
+            return "observed";
+        }
+
+        private string ActOnStartingPerks(string action, JObject view, JObject request, JObject receipt)
+        {
+            string status = StartingPerks.Act(action, (string)request["perk_id"], view, receipt);
+            if (NewGamePerksUI.IsOpen)
             {
-                // Each observation authorizes at most one action, even if the native UI changes asynchronously.
-                if (journeyToken == null || !JToken.DeepEquals(view, journeyView)) journeyToken = Guid.NewGuid().ToString("N");
-                journeyView = view;
+                journeyView = StartingPerks.View();
+                journeyToken = Guid.NewGuid().ToString("N");
                 receipt["view_token"] = journeyToken;
-                if ((string)request["view_token"] == journeyToken) return "unchanged";
-                receipt["view"] = view.DeepClone();
-                return "observed";
+                receipt["state"] = journeyView["state"].DeepClone();
             }
-            if (journeyToken == null || (string)request["view_token"] != journeyToken || !JToken.DeepEquals(view, journeyView))
+            return status;
+        }
+
+        private string ActOnNightShop(string action, JObject request, JObject receipt)
+        {
+            return RefreshNightOffer(receipt, action == "buy" ? BuyNightOffer(request, receipt) : "unknown_action");
+        }
+
+        private string ActOnScratchCard(GameItem card, string action, JObject view, JObject request, JObject receipt)
+        {
+            string result = ScratchCard.Act(card, action, (int?)request["position"], view, receipt);
+            if (result == "opened" || result == "already_open" || result == "revealed" || result == "closed" || result == "already_closed")
             {
-                if (tool != "night_shop") return "view_changed";
-                return RefreshNightOffer(receipt, "offer_changed");
+                journeyView = ScratchCard.View(card, (int)request["item_id"]);
+                journeyToken = Guid.NewGuid().ToString("N");
+                receipt["view_token"] = journeyToken;
             }
-            journeyToken = null;
-            if (difficulty) return StartingDifficulty.Select(action, (string)request["difficulty_id"], receipt);
-            if (perks)
+            return result;
+        }
+
+        private string ExploreLocation(NightInventory night, JObject request, JObject receipt)
+        {
+            string result = ActOutside(night, request, receipt);
+            var map = MapUIManager.Instance;
+            if (result != "return_requested" && sceneStatus == "ready" && !map.IsInTransit && map.Current?.Id == currentLocation)
             {
-                string status = StartingPerks.Act(action, (string)request["perk_id"], view, receipt);
-                if (NewGamePerksUI.IsOpen)
+                journeyView = new NightInventory().View;
+                journeyToken = Guid.NewGuid().ToString("N");
+                receipt["view_token"] = journeyToken;
+                receipt["view"] = journeyView.DeepClone();
+            }
+            return result;
+        }
+
+        private string ActOnTravelMenu(string action, JObject request, JObject receipt)
+        {
+            string result = TravelOptions.Act(action, (string)request["location_id"], receipt);
+            if (result == "departure_requested" && sceneStatus == Picker && MapUIManager.Instance.IsInTransit)
+                StartTravel((string)receipt["destination"]);
+            else if ((result == "selection_submitted" || result == "page_requested") && sceneStatus == Picker && TransitUI.IsOpen)
+            {
+                var updated = TravelOptions.Read(ref firstTravelCard, travelOptions);
+                if ((string)updated["status"] == "visible")
                 {
-                    journeyView = StartingPerks.View();
-                    journeyToken = Guid.NewGuid().ToString("N");
-                    receipt["view_token"] = journeyToken;
-                    receipt["state"] = journeyView["state"].DeepClone();
-                }
-                return status;
-            }
-            if (choosing) return Specializations.Choose(action, (string)request["scenario_id"], receipt);
-            if (Interactable.isPaused || Time.timeScale <= 0f) return "paused";
-            if (tool == "night_shop")
-                return RefreshNightOffer(receipt, action == "buy" ? BuyNightOffer(request, receipt) : "unknown_action");
-            if (card != null)
-            {
-                string result = ScratchCard.Act(card, action, (int?)request["position"], view, receipt);
-                if (result == "opened" || result == "already_open" || result == "revealed" || result == "closed" || result == "already_closed")
-                {
-                    journeyView = ScratchCard.View(card, (int)request["item_id"]);
-                    journeyToken = Guid.NewGuid().ToString("N");
-                    receipt["view_token"] = journeyToken;
-                }
-                return result;
-            }
-            if (night != null)
-            {
-                string result = ActOutside(night, request, receipt);
-                var map = MapUIManager.Instance;
-                if (result != "return_requested" && sceneStatus == "ready" && !map.IsInTransit && map.Current?.Id == currentLocation)
-                {
-                    journeyView = new NightInventory().View;
+                    if (updated != travelOptions)
+                    {
+                        travelOptions = updated;
+                        PublishScene(Picker);
+                        receipt["revision"] = sceneRevision;
+                    }
+                    journeyView = updated;
                     journeyToken = Guid.NewGuid().ToString("N");
                     receipt["view_token"] = journeyToken;
                     receipt["view"] = journeyView.DeepClone();
                 }
-                return result;
             }
-            if (tool == "travel_menu")
-            {
-                string result = TravelOptions.Act(action, (string)request["location_id"], receipt);
-                if (result == "departure_requested" && sceneStatus == Picker && MapUIManager.Instance.IsInTransit)
-                    StartTravel((string)receipt["destination"]);
-                else if ((result == "selection_submitted" || result == "page_requested") && sceneStatus == Picker && TransitUI.IsOpen)
-                {
-                    var updated = TravelOptions.Read(ref firstTravelCard, travelOptions);
-                    if ((string)updated["status"] == "visible")
-                    {
-                        if (updated != travelOptions)
-                        {
-                            travelOptions = updated;
-                            PublishScene(Picker);
-                            receipt["revision"] = sceneRevision;
-                        }
-                        journeyView = updated;
-                        journeyToken = Guid.NewGuid().ToString("N");
-                        receipt["view_token"] = journeyToken;
-                        receipt["view"] = journeyView.DeepClone();
-                    }
-                }
-                return result;
-            }
-            return ActInShop(action, view, request, receipt);
+            return result;
         }
 
     }

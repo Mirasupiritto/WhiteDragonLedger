@@ -229,8 +229,36 @@ namespace WhiteDragon.Ledger
         {
             string action = (string)request["action"];
             var shop = EmporiumEntry.Instance;
+            bool inspecting = action == "inspect_window" || action == "inspect_archive";
+            var unavailable = ResolveWorkstationOwner(shop, action, inspecting, request, receipt, out var owner, out var location);
+            if (unavailable != null) return unavailable;
+            bool archive = owner == shop.dossier;
+            int id = LocalId(owner);
+            receipt["owner_id"] = id;
+            var window = owner.contentWindow;
+            if (window == null) return inspecting ? ReadDocument(owner, location, (string)request["since_token"], receipt) : "no_content_window";
+            if (!window.IsVisible())
+            {
+                var blocked = OpenWorkstationWindow(owner, id, window, inspecting, archive, request, receipt);
+                if (blocked != null) return blocked;
+            }
+            var read = ReadWindow(owner);
+            if (location != null) read.View["location"] = location;
+            workstations.TryGetValue(id, out var prior);
+            if (inspecting)
+                return InspectWorkstation(id, read, prior, request, receipt);
+            if (phase != "MORNING" && phase != "CLOSED" && (archive || !CanInteractWithStock(owner))) return "shop_open";
+            if (window.isLocked || (!archive && GeneralHelper.IsItemLocked(owner)) || Interactable.isPaused) return "locked";
+            if (action == "close_archive")
+                return CloseArchiveWindow(id, window, prior, request);
+            return UseWorkstationControl(owner, id, window, location, read, prior, action, request, receipt);
+        }
+
+        private string ResolveWorkstationOwner(EmporiumEntry shop, string action, bool inspecting, JObject request, JObject receipt,
+            out GameItem owner, out JObject location)
+        {
+            location = null;
             bool archiveRequest = action == "inspect_archive" || action == "close_archive";
-            GameItem owner;
             if (archiveRequest) owner = shop.dossier;
             else if (!itemsById.TryGetValue((int)request["owner_id"], out owner))
             {
@@ -239,9 +267,7 @@ namespace WhiteDragon.Ledger
                 return "owner_unavailable";
             }
             if (owner == null) return "owner_unavailable";
-            bool inspecting = action == "inspect_window" || action == "inspect_archive";
             bool archive = owner == shop.dossier;
-            JObject location = null;
             if (archive)
             {
                 if (shop.docInvWindow == null || !shop.docInvWindow.IsVisible() || shop.docInvElement?.childItem != owner)
@@ -265,63 +291,63 @@ namespace WhiteDragon.Ledger
                 if ((!inspectBack && area != "inventory" && area != "showcase") || !GeneralHelper.IsItemEffectivelyOwned(owner))
                     return "owner_unavailable";
             }
-            int id = LocalId(owner);
-            receipt["owner_id"] = id;
-            var window = owner.contentWindow;
-            if (window == null) return inspecting ? ReadDocument(owner, location, (string)request["since_token"], receipt) : "no_content_window";
+            return null;
+        }
+
+        private string OpenWorkstationWindow(GameItem owner, int id, PixelWindow window, bool inspecting, bool archive, JObject request, JObject receipt)
+        {
+            workstations.Remove(id);
+            if (!inspecting || (bool?)request["open_if_closed"] != true)
+            {
+                receipt["next_tool"] = archive ? "inspect_archive" : "inspect_item_window";
+                receipt["arguments"] = archive ? new JObject { ["mode"]="open" } :
+                    new JObject { ["owner_id"]=id, ["open_if_closed"]=true };
+                return "window_closed";
+            }
+            // Native double-click opens an owned item's contents independently of its removal lock and trade order.
+            string reason = null, retry = null;
+            if (archive && phase == "OPEN") { reason="archive_closed_during_business"; retry="shop_closed"; }
+            else if (window.isLocked) { reason="window_locked"; retry="window_unlocked"; }
+            else if (GenericConfirmationUIManager.Instance?.panel?.activeInHierarchy == true)
+                { reason="confirmation_open"; retry="confirmation_closed"; }
+            else if (Interactable.isPaused) { reason="paused"; retry="game_resumed"; }
+            else if (PlayerStore.Instance.lockAllFlag != 0) { reason="interaction_locked"; retry="interaction_unlocked"; }
+            else if (PlayerStore.Instance.lockAllInventoryFlag != 0) { reason="inventory_locked"; retry="inventory_unlocked"; }
+            else if (ItemMouseDoubleClickHandler.current == null) { reason="handler_unavailable"; retry="scene_ready"; }
+            if (reason != null)
+            {
+                receipt["reason"]=reason;
+                receipt["retry_when"]=retry;
+                return "opening_unavailable";
+            }
+            ItemMouseDoubleClickHandler.current.OpenContentAction(owner, (Vector2)Input.mousePosition);
             if (!window.IsVisible())
             {
-                workstations.Remove(id);
-                if (!inspecting || (bool?)request["open_if_closed"] != true)
-                {
-                    receipt["next_tool"] = archive ? "inspect_archive" : "inspect_item_window";
-                    receipt["arguments"] = archive ? new JObject { ["mode"]="open" } :
-                        new JObject { ["owner_id"]=id, ["open_if_closed"]=true };
-                    return "window_closed";
-                }
-                // Native double-click opens an owned item's contents independently of its removal lock and trade order.
-                string reason = null, retry = null;
-                if (archive && phase == "OPEN") { reason="archive_closed_during_business"; retry="shop_closed"; }
-                else if (window.isLocked) { reason="window_locked"; retry="window_unlocked"; }
-                else if (GenericConfirmationUIManager.Instance?.panel?.activeInHierarchy == true)
-                    { reason="confirmation_open"; retry="confirmation_closed"; }
-                else if (Interactable.isPaused) { reason="paused"; retry="game_resumed"; }
-                else if (PlayerStore.Instance.lockAllFlag != 0) { reason="interaction_locked"; retry="interaction_unlocked"; }
-                else if (PlayerStore.Instance.lockAllInventoryFlag != 0) { reason="inventory_locked"; retry="inventory_unlocked"; }
-                else if (ItemMouseDoubleClickHandler.current == null) { reason="handler_unavailable"; retry="scene_ready"; }
-                if (reason != null)
-                {
-                    receipt["reason"]=reason;
-                    receipt["retry_when"]=retry;
-                    return "opening_unavailable";
-                }
-                ItemMouseDoubleClickHandler.current.OpenContentAction(owner, (Vector2)Input.mousePosition);
-                if (!window.IsVisible())
-                {
-                    receipt["reason"]="native_open_did_not_show_window";
-                    receipt["retry_when"]="window_available";
-                    return "window_closed";
-                }
+                receipt["reason"]="native_open_did_not_show_window";
+                receipt["retry_when"]="window_available";
+                return "window_closed";
             }
-            var read = ReadWindow(owner);
-            if (location != null) read.View["location"] = location;
-            workstations.TryGetValue(id, out var prior);
-            if (inspecting)
-            {
-                bool continueView = prior != null && prior.Token == (string)request["since_token"];
-                PublishWindow(id, read, receipt, continueView ? prior : null);
-                return "observed";
-            }
-            if (phase != "MORNING" && phase != "CLOSED" && (archive || !CanInteractWithStock(owner))) return "shop_open";
-            if (window.isLocked || (!archive && GeneralHelper.IsItemLocked(owner)) || Interactable.isPaused) return "locked";
-            if (action == "close_archive")
-            {
-                if (prior == null || prior.Token != (string)request["window_token"] || prior.Window != window)
-                    return "window_changed";
-                window.Hide();
-                workstations.Remove(id);
-                return window.IsVisible() ? "close_unconfirmed" : "window_closed";
-            }
+            return null;
+        }
+
+        private string InspectWorkstation(int id, WindowRead read, WindowRead prior, JObject request, JObject receipt)
+        {
+            bool continueView = prior != null && prior.Token == (string)request["since_token"];
+            PublishWindow(id, read, receipt, continueView ? prior : null);
+            return "observed";
+        }
+
+        private string CloseArchiveWindow(int id, PixelWindow window, WindowRead prior, JObject request)
+        {
+            if (prior == null || prior.Token != (string)request["window_token"] || prior.Window != window)
+                return "window_changed";
+            window.Hide();
+            workstations.Remove(id);
+            return window.IsVisible() ? "close_unconfirmed" : "window_closed";
+        }
+
+        private string UseWorkstationControl(GameItem owner, int id, PixelWindow window, JObject location, WindowRead read, WindowRead prior, string action, JObject request, JObject receipt)
+        {
             string control = (string)request["control"];
             if (prior == null || prior.Token != (string)request["window_token"] ||
                 prior.Window != window || !JToken.DeepEquals(prior.View["location"],location) ||
@@ -340,56 +366,11 @@ namespace WhiteDragon.Ledger
             string status;
             bool confirmationWasOpen=NativeItemPanels.ConfirmationOpen;
             string panelsBefore=NativeItemPanels.ActiveKey();
-            if (action=="adjust_control")
-            {
-                if ((string)row["type"]=="text")
-                {
-                    receipt["reason"]="read_only_text";
-                    if (owner.identifier=="heating_plate") receipt["heating"]=HeatingView(owner);
-                    return "read_only_control";
-                }
-                if ((bool?)row["enabled"]!=true) return "control_unavailable";
-                var values=request["values"] as JArray;
-                if (values==null || values.Any(v=>v.Type!=JTokenType.Integer && v.Type!=JTokenType.Float)) return "invalid_value";
-                if (element is MachinerySlider slider && values.Count==1 &&
-                    (double)values[0]>=slider.min && (double)values[0]<=slider.max)
-                {
-                    slider.SetValue((float)values[0],notify:true);
-                    slider.onReleased?.Invoke(slider.value);
-                    receipt["value"]=slider.value;
-                }
-                else if (element is MachineryRangeSlider range && values.Count==2 &&
-                    (double)values[0]>=range.min && (double)values[1]<=range.max && (double)values[0]<=(double)values[1])
-                {
-                    range.SetValues((float)values[0],(float)values[1],notify:true);
-                    range.onReleased?.Invoke(range.low,range.high);
-                    receipt["values"]=new JArray(range.low,range.high);
-                }
-                else return "invalid_value";
-                status="adjusted";
-            }
-            else if (action=="press_control" && element is MachineryRadioButton radio)
-            {
-                if ((bool?)row["enabled"]!=true || radio.text!=(string)request["label"]) return "button_unavailable";
-                status=radio.Select() ? "pressed" : "button_rejected";
-            }
-            else if (action=="press_control" && request["tab_index"]?.Type==JTokenType.Integer)
-            {
-                int index=(int)request["tab_index"];
-                if (!(element is MachineryTabs tabs) || index<0 || index>=tabs.count ||
-                    (string)request["label"]!=tabs.GetCaption(index)) return "tab_unavailable";
-                tabs.Select(index,notify:true);
-                receipt["selected"]=tabs.selected;
-                status=tabs.selected==index ? "tab_selected" : "tab_unconfirmed";
-            }
+            string error;
+            if (action == "adjust_control")
+                error = AdjustWorkstationControl(owner, element, row, request, receipt, out status);
             else if (action == "press_control")
-            {
-                if (!(element is MachineryButton button) || (bool?)row["enabled"] != true ||
-                    button.text != (string)request["label"]) return "button_unavailable";
-                receipt["label"] = button.text;
-                status = request["quantity"]!=null ? ProduceBatch(owner,button,(int)request["quantity"],receipt) :
-                    button.Select() ? "pressed" : "button_rejected";
-            }
+                error = PressWorkstationControl(owner, element, row, request, receipt, out status);
             else
             {
                 if (!(element is GameInventory storage)) return "not_storage";
@@ -397,7 +378,9 @@ namespace WhiteDragon.Ledger
                     status = TransferBatch(owner, storage, row, location, request, receipt);
                 else
                     status = TransferOne(owner, storage, row, location, (string)request["source"], (int)request["item_id"], receipt);
+                error = null;
             }
+            if (error != null) return error;
             NativeItemPanels.CaptureConfirmation(confirmationWasOpen);
             if ((action=="press_control" || action=="adjust_control") && NativeItemPanels.ActiveKey() is string activePanel &&
                 activePanel != panelsBefore)
@@ -416,6 +399,65 @@ namespace WhiteDragon.Ledger
             }
             else receipt["window_closed"] = true;
             return status;
+        }
+
+        private string AdjustWorkstationControl(GameItem owner, PixelElement element, JObject row, JObject request, JObject receipt, out string status)
+        {
+            status = null;
+            if ((string)row["type"]=="text")
+            {
+                receipt["reason"]="read_only_text";
+                if (owner.identifier=="heating_plate") receipt["heating"]=HeatingView(owner);
+                return "read_only_control";
+            }
+            if ((bool?)row["enabled"]!=true) return "control_unavailable";
+            var values=request["values"] as JArray;
+            if (values==null || values.Any(v=>v.Type!=JTokenType.Integer && v.Type!=JTokenType.Float)) return "invalid_value";
+            if (element is MachinerySlider slider && values.Count==1 &&
+                (double)values[0]>=slider.min && (double)values[0]<=slider.max)
+            {
+                slider.SetValue((float)values[0],notify:true);
+                slider.onReleased?.Invoke(slider.value);
+                receipt["value"]=slider.value;
+            }
+            else if (element is MachineryRangeSlider range && values.Count==2 &&
+                (double)values[0]>=range.min && (double)values[1]<=range.max && (double)values[0]<=(double)values[1])
+            {
+                range.SetValues((float)values[0],(float)values[1],notify:true);
+                range.onReleased?.Invoke(range.low,range.high);
+                receipt["values"]=new JArray(range.low,range.high);
+            }
+            else return "invalid_value";
+            status="adjusted";
+            return null;
+        }
+
+        private string PressWorkstationControl(GameItem owner, PixelElement element, JObject row, JObject request, JObject receipt, out string status)
+        {
+            status = null;
+            if (element is MachineryRadioButton radio)
+            {
+                if ((bool?)row["enabled"]!=true || radio.text!=(string)request["label"]) return "button_unavailable";
+                status=radio.Select() ? "pressed" : "button_rejected";
+            }
+            else if (request["tab_index"]?.Type==JTokenType.Integer)
+            {
+                int index=(int)request["tab_index"];
+                if (!(element is MachineryTabs tabs) || index<0 || index>=tabs.count ||
+                    (string)request["label"]!=tabs.GetCaption(index)) return "tab_unavailable";
+                tabs.Select(index,notify:true);
+                receipt["selected"]=tabs.selected;
+                status=tabs.selected==index ? "tab_selected" : "tab_unconfirmed";
+            }
+            else
+            {
+                if (!(element is MachineryButton button) || (bool?)row["enabled"] != true ||
+                    button.text != (string)request["label"]) return "button_unavailable";
+                receipt["label"] = button.text;
+                status = request["quantity"]!=null ? ProduceBatch(owner,button,(int)request["quantity"],receipt) :
+                    button.Select() ? "pressed" : "button_rejected";
+            }
+            return null;
         }
 
         private string TransferBatch(GameItem owner, GameInventory storage, JObject row, JObject location,

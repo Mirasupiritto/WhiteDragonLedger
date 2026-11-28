@@ -116,15 +116,28 @@ namespace WhiteDragon.Ledger
         private string WaterUseAction(JObject request, JObject receipt)
         {
             string mode = (string)request["mode"];
-            bool applyNow = mode == "apply_now";
-            bool apply = applyNow || mode == "apply";
-            if (!apply && mode != "preview") return "invalid_action";
-            if (!apply) waterPlan = null;
-            if (mode == "apply" && (waterPlan == null || waterUseToken != (string)request["use_token"]))
+            if (mode == "preview")
+            {
+                waterPlan = null;
+                return PrepareWaterUse(request, receipt, false, false);
+            }
+            if (mode == "apply_now") return PrepareWaterUse(request, receipt, true, true);
+            if (mode == "apply") return ApplyWaterPreview(request, receipt);
+            return "invalid_action";
+        }
+
+        private string ApplyWaterPreview(JObject request, JObject receipt)
+        {
+            if (waterPlan == null || waterUseToken != (string)request["use_token"])
             {
                 receipt["reason"] = waterPlan == null ? "no_active_preview" : "stale_use_token";
                 return "water_plan_changed";
             }
+            return PrepareWaterUse(request, receipt, true, false);
+        }
+
+        private string PrepareWaterUse(JObject request, JObject receipt, bool apply, bool applyNow)
+        {
             var shop = EmporiumEntry.Instance;
             if (!itemsById.TryGetValue((int)request["source_id"], out var source) || source == null ||
                 !GeneralHelper.IsItemEffectivelyOwned(source))
@@ -214,13 +227,7 @@ namespace WhiteDragon.Ledger
                 return "preview_required";
             }
             if (!apply)
-            {
-                waterPlan = plan;
-                waterUseToken = Guid.NewGuid().ToString("N");
-                receipt["plan"] = plan;
-                receipt["use_token"] = waterUseToken;
-                return "preview";
-            }
+                return PreviewWaterUse(plan, receipt);
             if (!applyNow && !JToken.DeepEquals(plan, waterPlan))
             {
                 receipt["changed_fields"] = ChangedPlanFields(plan, waterPlan);
@@ -231,6 +238,20 @@ namespace WhiteDragon.Ledger
                 }
                 return "water_plan_changed";
             }
+            return UseWaterPlan(source, target, plan, operation, destination, area, fixture, notice, receipt);
+        }
+
+        private string PreviewWaterUse(JObject plan, JObject receipt)
+        {
+            waterPlan = plan;
+            waterUseToken = Guid.NewGuid().ToString("N");
+            receipt["plan"] = plan;
+            receipt["use_token"] = waterUseToken;
+            return "preview";
+        }
+
+        private string UseWaterPlan(GameItem source, GameItem target, JObject plan, string operation, JToken destination, string area, bool fixture, GenericConfirmationUIManager notice, JObject receipt)
+        {
             waterPlan = null;
             int charge = operation == "purify" ? DurabilityHelper.GetRealDurability(source) : 0;
             receipt["operation"] = operation;

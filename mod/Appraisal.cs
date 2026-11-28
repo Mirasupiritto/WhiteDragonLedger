@@ -211,6 +211,11 @@ namespace WhiteDragon.Ledger
                 receipt["reason"] = stage;
                 return "interaction_blocked";
             }
+            return SubmitAppraisalEstimate(request, receipt, estimate);
+        }
+
+        private string SubmitAppraisalEstimate(JObject request, JObject receipt, int estimate)
+        {
             int itemId = (int?)request["item_id"] ?? 0;
             var shop = EmporiumEntry.Instance;
             if (itemId <= 0 || !itemsById.TryGetValue(itemId, out var item) || item == null)
@@ -258,26 +263,33 @@ namespace WhiteDragon.Ledger
 
             bool accepted = item.parentInventory != shop.frontInvinvElement && item.parentInventory != shop.backInvinvElement;
             if (accepted)
-            {
-                int remaining = AppraisalItems().Count;
-                receipt["cash_delta"] = store.playerCash - cashBefore;
-                receipt["remaining_count"] = remaining;
-                receipt["all_done"] = remaining == 0;
-                foreach (var inv in new[] { shop.frontInvinvElement, shop.backInvinvElement })
-                {
-                    if (inv == null) continue;
-                    foreach (var child in inv.childItems)
-                    {
-                        if (child == null || child.identifier != "slip" || existingSlips.Contains(child)) continue;
-                        string slipText = child.GetTagReadonly("SLIP_BODY").GetString();
-                        if (!string.IsNullOrEmpty(slipText)) receipt["slip_text"] = slipText;
-                        break;
-                    }
-                    if (receipt["slip_text"] != null) break;
-                }
-                return "accepted";
-            }
+                return AcceptedAppraisal(shop, store, cashBefore, existingSlips, receipt);
+            return RejectedAppraisal(prevLine, impatienceBefore, receipt);
+        }
 
+        private string AcceptedAppraisal(EmporiumEntry shop, PlayerStore store, int cashBefore, HashSet<GameItem> existingSlips, JObject receipt)
+        {
+            int remaining = AppraisalItems().Count;
+            receipt["cash_delta"] = store.playerCash - cashBefore;
+            receipt["remaining_count"] = remaining;
+            receipt["all_done"] = remaining == 0;
+            foreach (var inv in new[] { shop.frontInvinvElement, shop.backInvinvElement })
+            {
+                if (inv == null) continue;
+                foreach (var child in inv.childItems)
+                {
+                    if (child == null || child.identifier != "slip" || existingSlips.Contains(child)) continue;
+                    string slipText = child.GetTagReadonly("SLIP_BODY").GetString();
+                    if (!string.IsNullOrEmpty(slipText)) receipt["slip_text"] = slipText;
+                    break;
+                }
+                if (receipt["slip_text"] != null) break;
+            }
+            return "accepted";
+        }
+
+        private string RejectedAppraisal(string prevLine, int impatienceBefore, JObject receipt)
+        {
             receipt["cash_delta"] = 0;
             string line = CurrentAppraisalDialogueLine(null);
             if (!string.IsNullOrEmpty(line) && !string.Equals(line, prevLine, StringComparison.Ordinal))
