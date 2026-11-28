@@ -196,6 +196,7 @@ namespace WhiteDragon.Ledger {
         }
     }
     public partial class StoreClient {
+        public bool isWanted, isStealthWanted, isAug;
         public enum ClientIntent { MERCHANT, INFORMATION_DEALER, BARTER, DIALOGUE, APPRAISAL_SERVICE, EXPEDITION, GUNSMITH, INSPECTION, LOAN_SHARK, PROCUREMENT_COLLECT, PROCUREMENT_OFFER, RENT, SPECIAL }
         public ClientIntent clientIntent;
         public Action OnDismiss;

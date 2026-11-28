@@ -25,6 +25,17 @@ namespace WhiteDragon.Ledger
         public void SetValues(float l,float h,bool notify){low=l;high=h;}
     }
 
+    internal static class ItemDetailsCustomerAlerts
+    {
+        internal static JObject replayAlert;
+        internal static int replayAlertWindow;
+        internal static JObject Read(string name, out int windowId)
+        {
+            windowId = replayAlertWindow;
+            return (JObject)replayAlert?.DeepClone();
+        }
+    }
+
     internal static class NativeItemPanels
     {
         internal static ItemPanelView panel;
@@ -40,13 +51,6 @@ namespace WhiteDragon.Ledger
             return keys.Any() ? new ItemPanelView {Key=string.Join(",",keys),DelegateTo="select_panel"} : null;
         }
         internal static string ActiveKey() => panel?.Key;
-        internal static JObject replayAlert;
-        internal static int replayAlertWindow;
-        internal static JObject CustomerAlert(string name, out int windowId)
-        {
-            windowId = replayAlertWindow;
-            return (JObject)replayAlert?.DeepClone();
-        }
         internal static JObject scan;
         internal static JObject ScannerReading() => scan;
         internal static bool ConfirmationOpen => false;

@@ -193,10 +193,10 @@ namespace WhiteDragon.Ledger
             var pending = new JObject();
             Expect(ActAtCounter(dismissAlert, pending)=="dismiss_unavailable" && (string)pending["reason"]=="customer_alert_pending",
                 "allow the native alert ticker a first observation before dismissing");
-            NativeItemPanels.replayAlertWindow=41;
-            NativeItemPanels.replayAlert=new JObject { ["title"]="改造体顾客", ["lines"]=new JArray("拾荒者") };
+            ItemDetailsCustomerAlerts.replayAlertWindow=41;
+            ItemDetailsCustomerAlerts.replayAlert=new JObject { ["title"]="改造体顾客", ["lines"]=new JArray("拾荒者") };
             Expect((string)CounterView()["customer_alert"]["visit"]==visitId,"visible customer alert belongs to this visit");
-            NativeItemPanels.replayAlert=null;
+            ItemDetailsCustomerAlerts.replayAlert=null;
             var warned = new JObject();
             Expect(ActAtCounter(dismissAlert,warned)=="protected_visitor" && (string)warned["customer_alert"]["title"]=="改造体顾客",
                 "a closed alert still protects ordinary dismissal");
@@ -207,13 +207,30 @@ namespace WhiteDragon.Ledger
             store.currentClientInstance = new StoreClientInstance { client = new StoreClient { identifier="scavGeneral", displayName="拾荒者" } };
             store.isClientArrived=true;
             ObserveVisit();
-            NativeItemPanels.replayAlert=new JObject { ["title"]="改造体顾客" };
+            ItemDetailsCustomerAlerts.replayAlert=new JObject { ["title"]="改造体顾客" };
             Expect(CounterView()["customer_alert"]==null,"previous window cannot identify a new visitor with the same name");
             ModHelper.sortConfig.detailsEntry.Value=false;
-            NativeItemPanels.replayAlertWindow++;
+            ItemDetailsCustomerAlerts.replayAlertWindow++;
             Expect(CounterView()["customer_alert"]==null,"disabled compatibility omits third-party alerts");
-            NativeItemPanels.replayAlert=null;
+            ItemDetailsCustomerAlerts.replayAlert=null;
             ModLoader.Mods.Remove(detailMod);
+            merchant.isAug = true;
+            var native = CounterView()["customer_alert"];
+            Expect((string)native["source"]=="native" && (bool)native["augmented"] && !(bool)native["wanted"],
+                "native augmented alert works without Item Details");
+            merchant.isWanted = true;
+            Expect((bool)CounterView()["customer_alert"]["wanted"], "combined alert preserves both classifications");
+            merchant.isStealthWanted = true;
+            Expect(!(bool)CounterView()["customer_alert"]["wanted"], "augmented warning does not disclose stealth warrant");
+            merchant.isAug = false;
+            Expect(CounterView()["customer_alert"]==null, "stealth warrant alone is not an alert");
+            merchant.isStealthWanted = false;
+            dismissAlert["visit"] = visitId;
+            dismissAlert.Remove("force");
+            var nativeBlock = new JObject();
+            Expect(ActAtCounter(dismissAlert,nativeBlock)=="protected_visitor" && (string)nativeBlock["reason"]=="native_customer_alert",
+                "native wanted alert protects against skipping");
+            merchant.isWanted = false;
             var x4Normal = new JObject();
             Expect(ActAtCounter(new JObject {
                 ["action"] = "dismiss", ["generation"] = generation, ["revision"] = sequence,

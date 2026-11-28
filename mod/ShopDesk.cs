@@ -11,23 +11,6 @@ namespace WhiteDragon.Ledger
         private StoreClientInstance visit;
         private StoreClient merchant;
         private string visitId;
-        private JObject visitCustomerAlert;
-        private int? lastCustomerAlertWindow;
-        private float customerAlertPollAfter;
-
-        private bool CustomerAlertsEnabled => visitId != null && InventorySorting.ItemDetailsCompatEnabled && FindItemDetailsMod() != null;
-
-        private JObject ObserveCustomerAlert()
-        {
-            if (!CustomerAlertsEnabled) return visitCustomerAlert = null;
-            if (visitCustomerAlert != null) return visitCustomerAlert;
-            var alert = NativeItemPanels.CustomerAlert(merchant.displayName, out int windowId);
-            if (alert == null || windowId == lastCustomerAlertWindow) return null;
-            lastCustomerAlertWindow = windowId;
-            alert["visit"] = visitId;
-            return visitCustomerAlert = alert;
-        }
-
         private JArray lots = new JArray(), night = new JArray();
         private readonly Dictionary<int,JObject> unsold = new Dictionary<int,JObject>();
         private readonly HashSet<GameItem> purifiers = new HashSet<GameItem>();

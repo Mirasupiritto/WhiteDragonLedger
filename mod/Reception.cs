@@ -204,7 +204,7 @@ namespace WhiteDragon.Ledger
                 receipt["next_tool"] = "get_trade_context";
                 return "dismiss_unavailable";
             }
-            string protectedReason = alert != null ? "item_details_customer_alert" :
+            string protectedReason = alert != null ? ((string)alert["source"] == "native" ? "native_customer_alert" : "item_details_customer_alert") :
                 interrupt && !force ? ProtectedVisitorReason(store, merchant, visitedKnown) : null;
             if (protectedReason != null)
             {
