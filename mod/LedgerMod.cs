@@ -94,9 +94,10 @@ namespace WhiteDragon.Ledger
             itemMenuToken = null;
             autoReceiveDay = 0;
             receptionToken = null;
-            DetachTrash();
             trashVersion = trashDay = sleepSubmittedDay = 0;
-            trashDirty = true;
+            observedTrash = null;
+            trashItems.Clear();
+            lastTrashMembers.Clear();
             DisconnectVisit();
             seenNamedVisitors.Clear();
             received.Clear();
@@ -208,7 +209,8 @@ namespace WhiteDragon.Ledger
             Track(shop.frontInvinvElement, "front");
             Track(shop.backInvinvElement, "back");
             if (shop.hiddenElement != null) Track(shop.hiddenElement, "hidden");
-            if (shop.trashcanInvElement != null) Track(shop.trashcanInvElement, "trash");
+            observedTrash = TrashGrid(shop);
+            if (observedTrash != null) areas[observedTrash] = "trash";
             var rows = new JArray();
             var categoryNames = new JObject();
             foreach (string code in TypeHelper.ALL_TYPES_LIST)
@@ -269,6 +271,7 @@ namespace WhiteDragon.Ledger
         {
             var currentPhase = PlayerStore.Instance.storeState.ToString();
             if (changed.Count == 0 && phase == currentPhase && Time.realtimeSinceStartup < nextView) return;
+            if (Time.realtimeSinceStartup >= nextView) TrashSummary(StoreStation.Instance.dayCounter);
             PollBagAccess();
             ScanKnownIdentities();
             var upserts = new JArray();
@@ -304,7 +307,6 @@ namespace WhiteDragon.Ledger
         private void OnDestroy()
         {
             EndHeat("stopped");
-            DetachTrash();
             DetachAreas();
 
             ResetScene();

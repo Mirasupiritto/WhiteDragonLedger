@@ -81,6 +81,9 @@ def ensure_schema(db):
 
     db.execute("CREATE TABLE IF NOT EXISTS trash_checkpoint (slot INTEGER PRIMARY KEY,generation TEXT,version INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS trash_items (slot INTEGER,id INTEGER,name TEXT,kind TEXT,quantity INTEGER,PRIMARY KEY(slot,id))")
+    if "hazardous" not in {row[1] for row in db.execute("PRAGMA table_info(trash_items)")}:
+        db.execute("ALTER TABLE trash_items ADD COLUMN hazardous INTEGER")
+        db.execute("DELETE FROM trash_checkpoint")
     db.execute("""CREATE TABLE IF NOT EXISTS notified_heat(
         generation TEXT, run_id TEXT, PRIMARY KEY(generation, run_id))""")
     visit_columns = {row[1] for row in db.execute("PRAGMA table_info(visited_clients)")}

@@ -124,13 +124,25 @@ namespace WhiteDragon.Ledger
                 "after paying rent on due day, next raised rent attaches to new due_day=21 instead of old 14");
             station.dayCounter = 10; store.dayUntilRent = 4; store.rentValue = 100;
             var bin=EmporiumEntry.Instance.trashcanInvElement;
-            var piece=Item(1378,"waste",0);
-            piece.To(bin);bin.onSlotAddItemLateFunc(piece,bin,null);
+            var piece=Item(1378,"nuclear_waste",0);
+            int initialTrashVersion=(int)DayView()["trash"]["version"];
+            piece.To(bin);
+            var manualTrash=DayView()["trash"];
+            var stockUpdates=new JArray();
+            ApplyStockChanges(stockUpdates,new JArray());
+            Expect((int)manualTrash["version"]>initialTrashVersion && (string)known[LocalId(piece)]["area"]=="trash",
+                "Z1 manual placement updates trash version and inventory journal without callbacks");
             Expect((int)DayView()["trash"]["stacks"]==1,"item discarded");
-            station.dayCounter++;piece.To(null);
+            Expect((bool)trashItems[0]["hazardous"] && (int)DayView()["trash"]["version"]==(int)manualTrash["version"],
+                "Z1 hazardous content is marked and unchanged reads keep version");
+            piece.To(null);
+            Expect((int)DayView()["trash"]["stacks"]==0 && trashVersion>(int)manualTrash["version"],
+                "Z1 manual same-day removal clears trash");
+            station.dayCounter++;
             Expect((int)DayView()["trash"]["stacks"]==0,"observed next-day disposal");
             station.dayCounter++;piece.To(bin);
             Expect((int)DayView()["trash"]["stacks"]==1,"overnight survivor retained");
+            piece.To(null);
             var request=new JObject { ["day"]=station.dayCounter,["service_cost"]=0 };
             Expect(SubmitSleep(request,new JObject())=="sleep_requires_closed_shop","no sleep in store hours");
             store.storeState=PlayerStore.StoreState.CLOSED; store.playerCash=40;

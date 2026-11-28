@@ -96,7 +96,7 @@ namespace WhiteDragon.Ledger
                 item?.parentInventory != null &&
                 (GeneralHelper.IsItemOwned(item) || (source == "front" && destination == "back")) &&
                 ((destBayGrid != null && item.parentInventory == destBayGrid) ||
-                 (destination == "trash" && shop.trashcanInvElement?.childItems.Contains(item) == true) ||
+                 (destination == "trash" && TrashGrid(shop)?.childItems.Contains(item) == true) ||
                  (areas.TryGetValue(item.parentInventory, out var current) && current == destination)))
             {
                 var settled = Receipt(request, "already_in_destination");
@@ -206,7 +206,7 @@ namespace WhiteDragon.Ledger
                 }
                 else if (source == "trash")
                 {
-                    if (shop.trashcanInvElement?.childItems.Contains(item) != true)
+                    if (TrashGrid(shop)?.childItems.Contains(item) != true)
                         return Receipt(request, "source_changed");
                 }
                 else if (!areas.TryGetValue(item.parentInventory, out var actual) || actual != source)
@@ -227,12 +227,12 @@ namespace WhiteDragon.Ledger
                     blocked["reason"] = "hazardous_waste_cannot_trash";
                     return blocked;
                 }
-                if (shop.trashcanInvElement == null)
+                if (TrashGrid(shop) == null)
                     return Receipt(request, "transfer_blocked");
             }
             GameInventory target = loading ? (GameInventory)container :
                 destBayGrid != null ? destBayGrid :
-                destination == "trash" ? shop.trashcanInvElement :
+                destination == "trash" ? TrashGrid(shop) :
                 destination == "hidden" ? shop.hiddenElement :
                 destination == "showcase" ? shop.showcaseElement : shop.invElement;
             if (item.parentInventory.IsRemoveLocked() || target.IsInsertLocked() || !item.MayRemove())
@@ -288,7 +288,7 @@ namespace WhiteDragon.Ledger
             }
             else if (destination == "showcase") ModHelper.MoveItemToDisplayCase(item);
             else ModHelper.MoveItemToInventory(item);
-            if (trashMove) trashDirty = true;
+            if (trashMove) TrashSummary(StoreStation.Instance.dayCounter);
             changed.Add(item);
             ScanKnownIdentities();
             FlushChanges();
@@ -298,7 +298,7 @@ namespace WhiteDragon.Ledger
             if (destBayGrid != null && item.parentInventory == destBayGrid) observed = destination;
             else if (destination == "trash" && ((target.childItems.Contains(item) && !sourceInv.childItems.Contains(item)) || consumedByTarget)) observed = "trash";
             else if (sourceBayGrid != null && item.parentInventory == sourceBayGrid) observed = source;
-            else if (source == "trash" && shop.trashcanInvElement.childItems.Contains(item)) observed = "trash";
+            else if (source == "trash" && TrashGrid(shop).childItems.Contains(item)) observed = "trash";
             else if (source == "trash" && (target.childItems.Contains(item) || consumedByTarget)) observed = "inventory";
             else if (item.parentInventory != null) areas.TryGetValue(item.parentInventory, out observed);
             if (container != null && item.parentInventory == container) observed = "purifier";
