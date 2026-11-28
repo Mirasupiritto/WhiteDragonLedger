@@ -158,7 +158,7 @@ def register(server, folder, database, *, section_cache=None):
             raw = shopdesk.published(folder)
             if isinstance(raw, dict) and raw.get("status") == "observed":
                 dc = raw.get("counter") or {}
-                db_mod.record_visited_client(database, raw.get("slot"), dc.get("customer_id"), dc.get("visit"), raw.get("day"))
+                db_mod.record_visited_client(database, raw.get("slot"), dc.get("customer_id"), dc.get("visit"), raw.get("day"), raw.get("generation"))
         return _present(result, verbose=verbose)
 
     def admit_customer(generation, revision, waiting, timeout, skip_current=None, force=False):
@@ -274,7 +274,7 @@ def register(server, folder, database, *, section_cache=None):
 
     @server.tool()
     def finish_customer(generation: str, revision: int, visit: str, interrupt: bool = False, force: bool = False) -> dict:
-        """Pass generation, revision and visit from the counter receipt. Dismiss this visitor. Set interrupt=True to dismiss a dismissible visitor mid-speech (still blocked on choice pages, active orders, and protected visitors). When interrupt=True, story NPCs and first-visit named visitors return status="protected_visitor" (reason="story_npc" or "first_visit_named") unless force=True. A brief native lock is retried once if the same visitor becomes dismissible.
+        """Pass generation, revision and visit from the counter receipt. Dismiss this visitor. Set interrupt=True to dismiss a dismissible visitor mid-speech (still blocked on choice pages, active orders, and protected visitors). Prior visits are scoped to this save load. When interrupt=True, story NPCs and first-visit named visitors return status="protected_visitor" (reason="story_npc" or "first_visit_named") unless force=True. A brief native lock is retried once if the same visitor becomes dismissible.
         If blocked, returns status="dismiss_unavailable" with reason, blocking_items, reception_token and latest_revision; if visitor left or changed, returns customer_left or customer_replaced."""
         dismiss_args = {"visit": visit}
         if interrupt:
@@ -286,7 +286,7 @@ def register(server, folder, database, *, section_cache=None):
             if isinstance(raw, dict) and raw.get("status") == "observed":
                 dc = raw.get("counter") or {}
                 if dc.get("visit") == visit and db_mod.is_visited_client_known(
-                    database, raw.get("slot"), dc.get("customer_id"), visit, raw.get("day")
+                    database, raw.get("slot"), dc.get("customer_id"), visit, raw.get("day"), raw.get("generation")
                 ):
                     dismiss_args["visited_known"] = True
         result = counter.command(folder, "dismiss", generation, revision, **dismiss_args)

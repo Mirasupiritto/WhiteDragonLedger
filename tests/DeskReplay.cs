@@ -40,7 +40,12 @@ namespace WhiteDragon.Ledger {
     public static class Interactable { public static bool isPaused; }
     public static class GraphUtils {
         public static bool CanAccept(GameInventory slot, GameItem item) => !slot.IsInsertLocked() && slot.TryFindOneValidInventorySlot(item) != null;
-        public static int TryAcceptOnce(GameInventory slot, GameItem item) { item.To(slot); return 0; }
+        public static bool throwAfterAccept;
+        public static int TryAcceptOnce(GameInventory slot, GameItem item) {
+            item.To(slot);
+            if (throwAfterAccept) throw new NullReferenceException("replay placement callback");
+            return 0;
+        }
         public static bool CanAccept(GameSlotInventory slot, GameItem item) => slot.childItem == null && item.identifier == "bottle";
         public static int TryAcceptOnce(GameSlotInventory slot, GameItem item) { item.To(slot); return 1; }
     }
@@ -100,7 +105,8 @@ namespace WhiteDragon.Ledger {
         public bool IsInsertLocked() => false;
         public bool IsRemoveLocked() => false;
         public bool replayFull;
-        public object TryFindOneValidInventorySlot(GameItem item) => replayFull ? null : new object();
+        public object TryFindOneValidInventorySlot(GameItem item) => replayFull || mayInventoryAddItemFunc?.Invoke(item, this) == false
+            ? null : new object();
     }
     public class GameGridInventory : GameInventory {
         public GridShape inventoryShape;
@@ -354,7 +360,7 @@ namespace WhiteDragon.Ledger {
         public static void WriteModDataFileText(string m,string k,string v) { data[k]=v; }
         public static void DeleteModDataFile(string m,string k) { data.Remove(k); }
         public static void MoveItemToFrontCounter(GameItem i) { i.To(EmporiumEntry.Instance.frontInvinvElement); }
-        public static void MoveItemToInventory(GameItem i) { i.To(EmporiumEntry.Instance.invElement); }
+        public static void MoveItemToInventory(GameItem i) { i.To(EmporiumEntry.Instance.invElement); if (GraphUtils.throwAfterAccept) throw new NullReferenceException("replay inventory callback"); }
         public static void MoveItemToDisplayCase(GameItem i) { i.To(EmporiumEntry.Instance.showcaseElement); }
         public static Func<GameItem, bool> blockBackPlacement;
         public static void MoveItemToBackCounter(GameItem i) {

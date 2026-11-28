@@ -107,7 +107,7 @@ def register(server, folder, database, *, section_cache=None, item_details_compa
         Valid source areas: "inventory", "showcase", "front", "back", "hidden", "trash", or "bay:<owner_id>". Valid destination areas: "inventory", "showcase", "back", "hidden", "trash", or "bay:<owner_id>".
         Pass the current visit during any arrived customer visit without an active order (including ready, barter, seller-only or dialogue), or omit it at an empty counter (destination="back" always requires visit). Pass the generation and
         starting revision from query_inventory. Automatically retries stale_observation up to 2 times with the latest revision (DLL still returns source_changed if the item moved). When space is insufficient, returns no_space or showcase_full with item_size and target_capacity and skips that item into skipped_ids.
-        Stops at the first unconfirmed or rejected item. The original arguments recover completed lines and can continue pending lines."""
+        Trash transfers confirm the destination after placement, including merged stacks. Stops at the first unconfirmed or rejected item. The original arguments recover completed lines and can continue pending lines."""
         return submit_batch(folder, item_ids, source, destination, generation, revision, visit=visit)
 
     @server.tool()

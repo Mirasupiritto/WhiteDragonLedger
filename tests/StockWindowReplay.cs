@@ -602,6 +602,7 @@ namespace WhiteDragon.Ledger
             Expect((string)fullTrash["status"] == "no_space" && (string)fullTrash["reason"] == "trash_full",
                 "S2 trash full returns no_space with reason=trash_full");
             shop.trashcanInvElement.replayFull = false;
+            GraphUtils.throwAfterAccept = true;
             var toTrash = ExecuteMove(new JObject
             {
                 ["command_id"] = "a2000000000000000000000000000004",
@@ -610,6 +611,9 @@ namespace WhiteDragon.Ledger
             });
             Expect((string)toTrash["status"] == "moved" && (string)toTrash["actual_area"] == "trash" &&
                 junkDust.parentInventory == shop.trashcanInvElement, "S2 move to trash succeeds");
+            GraphUtils.throwAfterAccept = false;
+            Expect(shop.trashcanInvElement.childItems.Contains(junkDust), "Y1 callback failure leaves single item in queried trash grid");
+            GraphUtils.throwAfterAccept = true;
             var fromTrash = ExecuteMove(new JObject
             {
                 ["command_id"] = "a2000000000000000000000000000005",
@@ -618,6 +622,15 @@ namespace WhiteDragon.Ledger
             });
             Expect((string)fromTrash["status"] == "moved" && (string)fromTrash["actual_area"] == "inventory" &&
                 junkDust.parentInventory == shop.invElement, "S2 recover from trash to inventory succeeds");
+            GraphUtils.throwAfterAccept = false;
+            junkDust.To(shop.showcaseElement);
+            var wrongSource = ExecuteMove(new JObject {
+                ["command_id"]="57423fb7874056b99d25abe04358855f", ["item_id"]=LocalId(junkDust),
+                ["source"]="trash", ["destination"]="inventory", ["generation"]=generation,
+                ["revision"]=sequence, ["expires_ms"]=long.MaxValue
+            });
+            Expect((string)wrongSource["status"] == "source_changed", "Y2 refuse to recover stock absent from trash");
+            junkDust.To(shop.invElement);
             // X1: two consecutive trash moves both report moved + actual_area=trash
             var junkDust1 = Item(1902, "dust", 10);
             var junkDust2 = Item(1903, "dust2", 10);

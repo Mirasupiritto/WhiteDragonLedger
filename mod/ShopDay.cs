@@ -360,10 +360,14 @@ namespace WhiteDragon.Ledger
             if (cost != (int)request["service_cost"]) return "service_cost_changed";
             if (store.playerCash < cost) return "insufficient_cash";
             var summary = EndOfDayUIManager.Instance;
-            if (request["bill_token"] != null && ((string)reply["bill_token"] != (string)request["bill_token"] ||
-                summary == null || !summary.IsOpen)) return "bill_changed";
+            if (request["bill_token"] != null && (string)reply["bill_token"] != (string)request["bill_token"]) return "bill_changed";
             if (!OpenBill(summary)) return "bedroll_unavailable";
-            if (ServiceCost()!=cost) return "review_nightly_cost";
+            if (ServiceCost()!=cost)
+            {
+                reply["service_cost"] = ServiceCost();
+                reply["bill_token"] = NightBill()["bill_token"];
+                return "service_cost_changed";
+            }
             sleepSubmittedDay = day;
             summary.OnEndDayButtonClick();
             return "sleep_submitted";

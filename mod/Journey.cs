@@ -11,6 +11,15 @@ namespace WhiteDragon.Ledger
         private string journeyToken;
         private float nextJourneyPoll;
 
+        private string RefreshNightOffer(JObject receipt, string status)
+        {
+            journeyView = NightShopView();
+            journeyToken = Guid.NewGuid().ToString("N");
+            receipt["view_token"] = journeyToken;
+            receipt["view"] = journeyView.DeepClone();
+            return status;
+        }
+
         private bool CheckJourney()
         {
             if (sceneSession == null || Time.realtimeSinceStartup < nextJourneyPoll) return false;
@@ -64,6 +73,9 @@ namespace WhiteDragon.Ledger
                 view = TravelOptions.Read(ref first, null);
                 if ((string)view["status"] != "visible") return "unsupported_layout";
             }
+            else if (tool == "night_shop" && sceneStatus == "ready" && MapUIManager.Instance.Current?.Id == currentLocation &&
+                MapUIManager.Instance.Current.ShowsStoreCounters)
+                view = NightShopView();
             else if (tool == "explore" && sceneStatus == "ready" && MapUIManager.Instance.Current?.Id == currentLocation)
             {
                 night = new NightInventory();
@@ -82,7 +94,10 @@ namespace WhiteDragon.Ledger
                 return "observed";
             }
             if (journeyToken == null || (string)request["view_token"] != journeyToken || !JToken.DeepEquals(view, journeyView))
-                return "view_changed";
+            {
+                if (tool != "night_shop") return "view_changed";
+                return RefreshNightOffer(receipt, "offer_changed");
+            }
             journeyToken = null;
             if (difficulty) return StartingDifficulty.Select(action, (string)request["difficulty_id"], receipt);
             if (perks)
@@ -99,6 +114,8 @@ namespace WhiteDragon.Ledger
             }
             if (choosing) return Specializations.Choose(action, (string)request["scenario_id"], receipt);
             if (Interactable.isPaused || Time.timeScale <= 0f) return "paused";
+            if (tool == "night_shop")
+                return RefreshNightOffer(receipt, action == "buy" ? BuyNightOffer(request, receipt) : "unknown_action");
             if (card != null)
             {
                 string result = ScratchCard.Act(card, action, (int?)request["position"], view, receipt);

@@ -109,11 +109,88 @@ namespace WhiteDragon.Ledger
                         AddGeometryFields(i, itemRow);
                         return itemRow;
                     }));
-                    if (InventoryCapacity(entry.Value) is JObject cap) capacities[entry.Key] = cap;
+                    if (InventoryCapacity(entry.Value) is JObject cap)
+                    {
+                        if (entry.Key == "left" || entry.Key == "right") cap["accepts"] = "one_item_any_size";
+                        capacities[entry.Key] = cap;
+                    }
                 }
                 View["slots"] = slots;
                 if (capacities.Count > 0) View["capacities"] = capacities;
             }
+        }
+
+        private static List<GameItem> NightOffers()
+        {
+            var shop = EmporiumEntry.Instance;
+            var items = new List<GameItem>();
+            if (shop.frontInvWindow.IsVisible()) items.AddRange(shop.frontInvinvElement.childItems);
+            if (shop.backInvWindow.IsVisible()) items.AddRange(shop.backInvinvElement.childItems);
+            return items.Where(i => !GeneralHelper.IsItemOwned(i) && !GeneralHelper.IsDisplayOnly(i)).ToList();
+        }
+
+        private static JObject NightShopView()
+        {
+            int cash = PlayerStore.Instance.playerCash;
+            return new JObject { ["location"] = MapUIManager.Instance.Current.Id, ["cash"] = cash,
+                ["offers"] = new JArray(NightOffers().Select(i => new JObject {
+                    ["item_id"] = i.GetUniqueID(), ["name"] = i.GetDisplayName(true), ["kind"] = i.identifier,
+                    ["stock"] = i.unitCount, ["price"] = i.GetNegociatedValue(),
+                    ["can_afford"] = cash >= i.GetNegociatedValue(),
+                    ["price_source"] = i.parentInventory == EmporiumEntry.Instance.backInvinvElement ? "table_quote" : "before_weighing"
+                })) };
+        }
+
+        private static string BuyNightOffer(JObject request, JObject receipt)
+        {
+            var shop = EmporiumEntry.Instance;
+            var store = PlayerStore.Instance;
+            var client = store.currentClientInstance?.GetClientBlueprint();
+            if (client == null || client.isBusinessComplete || client.isRegularSellDisable ||
+                !client.IsClientSelling() || NegociationUIManager.IsTradeLocked() || store.lockAllFlag != 0 ||
+                store.lockAllInventoryFlag != 0 || MapUIManager.Instance.IsInTransit) return "trade_unavailable";
+            var item = NightOffers().FirstOrDefault(i => i.GetUniqueID() == (int)request["item_id"]);
+            long price = (long)request["price"];
+            if (item == null || price < 0 || price != item.GetNegociatedValue()) return "offer_changed";
+            int before = store.playerCash;
+            if (price > before) return "insufficient_cash";
+            var night = new NightInventory();
+            if ((bool?)night.View["can_move"] != true || GeneralHelper.IsItemLocked(item) || !item.MayRemove())
+                return "transfer_blocked";
+            if (item.parentInventory != shop.backInvinvElement)
+            {
+                if (!GraphUtils.CanAccept(shop.backInvinvElement, item)) return "counter_unavailable";
+                int units = item.unitCount;
+                ModHelper.MoveItemToBackCounter(item);
+                if (item.parentInventory != shop.backInvinvElement || item.unitCount != units ||
+                    item.GetNegociatedValue() != price) return "offer_changed";
+            }
+            string kind = item.identifier;
+            int quantity = item.unitCount;
+            var counts = night.Slots.ToDictionary(k => k.Key, k => KindQuantity(k.Value, kind));
+            NegociationUIManager.Instance.BuyMultipleItem(new List<GameItem> { item });
+            receipt["cash_after"] = store.playerCash;
+            receipt["cash_paid"] = before - store.playerCash;
+            receipt["item_id"] = (int)request["item_id"];
+            if ((long)receipt["cash_paid"] != price || !GeneralHelper.IsItemOwned(item)) return "purchase_unconfirmed";
+            if (item.parentInventory == shop.backInvinvElement)
+            {
+                foreach (string slot in new[] { "left", "right", "ground" })
+                {
+                    if (!GraphUtils.CanAccept(night.Slots[slot], item)) continue;
+                    GraphUtils.TryAcceptOnce(night.Slots[slot], item);
+                    if (item.parentInventory != shop.backInvinvElement) break;
+                }
+            }
+            foreach (var slot in night.Slots)
+                if (KindQuantity(slot.Value, kind) - counts[slot.Key] == quantity)
+                {
+                    receipt["actual_area"] = slot.Key;
+                    if (slot.Value.childItems.Contains(item)) AddGeometryFields(item, receipt);
+                    return "purchased";
+                }
+            if (item.parentInventory == shop.backInvinvElement) receipt["actual_area"] = "back";
+            return "purchase_unconfirmed";
         }
 
         private string ActOutside(NightInventory night, JObject request, JObject receipt)
@@ -204,7 +281,15 @@ namespace WhiteDragon.Ledger
                 return "transfer_blocked";
             if (!GraphUtils.CanAccept(target, item))
             {
-                if (!IsSpaceFailure(target, item)) return "transfer_blocked";
+                if (!IsSpaceFailure(target, item))
+                {
+                    if (to == "bag" || to.StartsWith("bag/"))
+                    {
+                        receipt["reason"] = "bag_rejects_kind";
+                        AttachSpaceFailure(item, target, receipt);
+                    }
+                    return "transfer_blocked";
+                }
                 receipt["source"] = from;
                 receipt["target"] = to;
                 receipt["item_id"] = id;

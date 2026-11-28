@@ -81,9 +81,10 @@
 用 `get_shop_status(verbose=True)` 查看證據、違禁品與贓物分區件數（盤查與藏貨時除 `contraband` 外，也要檢查 `stolen`／`stolen_heat` 與 `security.contraband.stolen_outside_bay`）、海報狀態（`poster.pulled`）、通緝名單和 `last_save`（`security.evidence_display` 在打烊後等時段可能依遊戲原生顯示「不適用」）。使用隱藏格藏貨流程（打烊後或早上皆可操作，可從 `inventory`、`showcase` 或 `bay:<owner_id>` 直接搬進 `hidden`）：先 `toggle_poster(mode="up")` 拉起海報 → `move_items` 搬進 `hidden` → **再 `toggle_poster(mode="down")` 放下海報**才算藏好；開店前若 `security.poster.pulled` 為 `true`，記得先放下海報（營業中有客人在場時禁止操作海報）。過夜後遊戲先進入次日早晨才存檔。
 
 - 打烊前看剩餘客數及檯上留貨，用目前的 `reception_token` 呼叫 `close_shop`。需要提前打烊時核對剩餘客數，再以 `confirm_remaining` 確認。歇業後可以留店收貨、外出或睡覺。
-- 要過夜時，用當天 `bill_token` 呼叫 `prepare_sleep` 查帳單；需要時用 `night_service` 調整服務。沿用最新憑證和帳單的 `service_cost` 呼叫 `sleep`。回 `awaiting_report` 時等當晚報告，改查店況及日數確認進度。收到報告後核對租金、垃圾、服務費、餘額與 `alerts`，並留意下次到期日、傷勢及保險。
+- 帳單已核對且服務費未變時，可直接帶當天 token 呼叫 `sleep`，自動開帳單過夜。需要逐項查看時，用當天 `bill_token` 呼叫 `prepare_sleep` 查帳單；需要時用 `night_service` 調整服務。沿用最新憑證和帳單的 `service_cost` 呼叫 `sleep`。回 `awaiting_report` 時等當晚報告，改查店況及日數確認進度。收到報告後核對租金、垃圾、服務費、餘額與 `alerts`，並留意下次到期日、傷勢及保險。
 - 外出先用 `shop_activity` 讀門口並按當前選項操作。如果回執開出選包提示，用 `response_choices` 的容量、`page` 和選項 ID 交給 `response_choice`。用 `travel_menu` 查可達地點，`mode="depart"` 帶可用的 `location_id` 出發；轉場用 `wait_for_scene` 帶出發前的 `session` 與 `after_revision` 等抵達。
-- 抵達後用 `explore` 讀傷勢、左右手、背包與地面空間，用回執提供的物品 ID、槽位與 token 搬貨或搜尋。遇 `can_scavenge=false` 查 `scavenge_blocked_reason` 和 `notification`。返店前先處理地面物；決定放棄時用 `mode="return", abandon_ground=True`。返店後查帳及傷勢，再安排當晚。
+- 傑克遜和四十七釀酒商店可用 `night_shop()` 查貨，買整疊時帶回執的 `session`、`revision`、`view_token`、`item_id` 和 `price`。若上秤後報價或庫存改變，核對 `offer_changed` 的新報價再買。成交後看 `cash_paid`、`cash_after` 和 `actual_area`。
+- 抵達後用 `explore` 讀傷勢、左右手、背包與地面空間，左右手各能放一件自有物品，尺寸不限。腰包另有原生容器嵌套限制；遇到 `bag_rejects_kind`，可改放空手。用回執提供的物品 ID、槽位與 token 搬貨或搜尋。遇 `can_scavenge=false` 查 `scavenge_blocked_reason` 和 `notification`。返店前先處理地面物；決定放棄時用 `mode="return", abandon_ground=True`。返店後查帳及傷勢，再安排當晚。
 
 ## 人脈、聲望與服務
 

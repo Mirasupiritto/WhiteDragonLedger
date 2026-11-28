@@ -316,14 +316,14 @@ def register(server, folder, database, *, appraisal_assist: bool | None = None):
         raw = shopdesk.published(folder)
         if isinstance(raw, dict) and raw.get("status") == "observed":
             desk_counter = raw.get("counter") or {}
-            record_visited_client(database, raw.get("slot"), desk_counter.get("customer_id"), desk_counter.get("visit"), raw.get("day"))
+            record_visited_client(database, raw.get("slot"), desk_counter.get("customer_id"), desk_counter.get("visit"), raw.get("day"), raw.get("generation"))
         ctx = counter.with_barter(folder, context(raw))
         if ctx.get("status") == "observed" and ctx.get("stage") == "choice_required" and "dialog_choices" in ctx and not ctx["dialog_choices"]:
             counter.wait_choices_ready(folder, ctx)
             raw = shopdesk.published(folder)
         if isinstance(raw, dict) and raw.get("status") == "observed":
             desk_counter = raw.get("counter") or {}
-            record_visited_client(database, raw.get("slot"), desk_counter.get("customer_id"), desk_counter.get("visit"), raw.get("day"))
+            record_visited_client(database, raw.get("slot"), desk_counter.get("customer_id"), desk_counter.get("visit"), raw.get("day"), raw.get("generation"))
         ctx = counter.with_barter(folder, context(raw))
         return present_counter(ctx, folder=folder, database=database,
                                summarize_offer=summarize_offer, verbose=verbose)

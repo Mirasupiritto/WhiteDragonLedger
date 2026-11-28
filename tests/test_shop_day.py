@@ -192,9 +192,32 @@ class TrashLedger(unittest.TestCase):
         import database
         with tempfile.TemporaryDirectory(dir=os.environ.get("LEDGER_TEST_TEMP")) as temp:
             db = Path(temp) / "ledger.sqlite"
-            database.record_visited_client(db, 13, "seedVisitor", "v1", 10)
-            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "v1", 10))
-            self.assertTrue(database.is_visited_client_known(db, 13, "seedVisitor", "v2", 10))
-            self.assertTrue(database.is_visited_client_known(db, 13, "seedVisitor", "v3", 12))
+            database.record_visited_client(db, 13, "seedVisitor", "v1", 10, "original")
+            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "v1", 10, "original"))
+            self.assertTrue(database.is_visited_client_known(db, 13, "seedVisitor", "v2", 10, "original"))
+            self.assertTrue(database.is_visited_client_known(db, 13, "seedVisitor", "v3", 12, "original"))
             # Reloading to an earlier day than first_day (day 8 < 10) treats as not yet seen.
-            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "v4", 8))
+            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "v4", 8, "original"))
+
+    def test_same_day_replay_starts_with_first_visit(self):
+        import database
+        with tempfile.TemporaryDirectory(dir=os.environ.get("LEDGER_TEST_TEMP")) as temp:
+            db = Path(temp) / "ledger.sqlite"
+            database.record_visited_client(db, 13, "seedVisitor", "first", 25, "before_reload")
+            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "replayed", 25, "after_reload"))
+            database.record_visited_client(db, 13, "seedVisitor", "replayed", 25, "after_reload")
+            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "replayed", 25, "after_reload"))
+            self.assertTrue(database.is_visited_client_known(db, 13, "seedVisitor", "second", 25, "after_reload"))
+
+    def test_reused_slot_and_legacy_ledger_do_not_unlock_visitors(self):
+        import database
+        import sqlite3
+        from contextlib import closing
+        with tempfile.TemporaryDirectory(dir=os.environ.get("LEDGER_TEST_TEMP")) as temp:
+            db = Path(temp) / "ledger.sqlite"
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.execute("CREATE TABLE visited_clients(slot INTEGER, identifier TEXT, first_visit TEXT, first_day INTEGER, PRIMARY KEY(slot, identifier))")
+                conn.execute("INSERT INTO visited_clients VALUES(13,'seedVisitor','old',1)")
+            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "new", 2, "new_game"))
+            database.record_visited_client(db, 13, "seedVisitor", "new", 2, "new_game")
+            self.assertFalse(database.is_visited_client_known(db, 13, "seedVisitor", "another", 3, "another_game"))
