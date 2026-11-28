@@ -78,6 +78,24 @@ namespace WhiteDragon.Ledger {
                 (int)reply["window"]["controls"][0]["capacity"]["w"]==4 &&
                 (int)reply["window"]["controls"][0]["capacity"]["free_cells"]==12,
                 "native open and full controls with slot capacity");
+            var store=PlayerStore.Instance;
+            var previousClient=store.currentClientInstance;
+            store.currentClientInstance=new StoreClientInstance();
+            phase="OPEN";
+            owner.contentWindow.Hide();
+            var blockedOpen=new JObject();
+            store.lockAllInventoryFlag++;
+            Expect(WorkstationAction(request,blockedOpen)=="opening_unavailable" &&
+                (string)blockedOpen["reason"]=="inventory_locked" && (string)blockedOpen["retry_when"]=="inventory_unlocked",
+                "Z3 opening reports the active inventory lock during a visit");
+            store.lockAllInventoryFlag--;
+            owner.waterTags.Add("LOCKED_TAG");
+            reply=new JObject();
+            Expect(WorkstationAction(request,reply)=="observed" && owner.contentWindow.IsVisible(),
+                "Z3 move-locked machine opens during customer visit");
+            owner.waterTags.Remove("LOCKED_TAG");
+            phase="MORNING";
+            store.currentClientInstance=previousClient;
             var slotOwner = Item(823, "evaporator", 0);
             slotOwner.To(EmporiumEntry.Instance.showcaseElement);
             var singleSlot = new GameSlotInventory();

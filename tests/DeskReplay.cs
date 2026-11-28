@@ -331,7 +331,7 @@ namespace WhiteDragon.Ledger {
         public static bool IsItemOwned(GameItem item) => item.owned;
         public static bool IsItemEffectivelyOwned(GameItem item) => item.owned;
         public static bool IsDisplayOnly(GameItem item) => false;
-        public static bool IsItemLocked(GameItem item) => false;
+        public static bool IsItemLocked(GameItem item) => item.IsTag("LOCKED_TAG");
         public static bool IsHazardousWaste(GameItem item) =>
             item != null && (item.identifier == "nuclear_waste" || item.IsTag("HAZARDOUS_WASTE_TAG"));
     }

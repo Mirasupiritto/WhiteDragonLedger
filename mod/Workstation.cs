@@ -279,12 +279,27 @@ namespace WhiteDragon.Ledger
                         new JObject { ["owner_id"]=id, ["open_if_closed"]=true };
                     return "window_closed";
                 }
-                if ((phase == "OPEN" && (archive || !CanInteractWithStock(owner))) || window.isLocked || (!archive && GeneralHelper.IsItemLocked(owner)) || Interactable.isPaused ||
-                    ItemMouseDoubleClickHandler.current == null) return "opening_unavailable";
+                // Native double-click opens an owned item's contents independently of its removal lock and trade order.
+                string reason = null, retry = null;
+                if (archive && phase == "OPEN") { reason="archive_closed_during_business"; retry="shop_closed"; }
+                else if (window.isLocked) { reason="window_locked"; retry="window_unlocked"; }
+                else if (GenericConfirmationUIManager.Instance?.panel?.activeInHierarchy == true)
+                    { reason="confirmation_open"; retry="confirmation_closed"; }
+                else if (Interactable.isPaused) { reason="paused"; retry="game_resumed"; }
+                else if (PlayerStore.Instance.lockAllFlag != 0) { reason="interaction_locked"; retry="interaction_unlocked"; }
+                else if (PlayerStore.Instance.lockAllInventoryFlag != 0) { reason="inventory_locked"; retry="inventory_unlocked"; }
+                else if (ItemMouseDoubleClickHandler.current == null) { reason="handler_unavailable"; retry="scene_ready"; }
+                if (reason != null)
+                {
+                    receipt["reason"]=reason;
+                    receipt["retry_when"]=retry;
+                    return "opening_unavailable";
+                }
                 ItemMouseDoubleClickHandler.current.OpenContentAction(owner, (Vector2)Input.mousePosition);
                 if (!window.IsVisible())
                 {
                     receipt["reason"]="native_open_did_not_show_window";
+                    receipt["retry_when"]="window_available";
                     return "window_closed";
                 }
             }
