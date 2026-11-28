@@ -267,7 +267,17 @@ namespace WhiteDragon.Ledger
             // The native placement routine enforces available space and slot rules.
             int quantityBefore = item.unitCount;
             var sourceInv = item.parentInventory;
-            if (loading || destination == "hidden" || destination == "trash" || destBayGrid != null)
+            int targetBefore = trashMove ? KindQuantity(target, item.identifier) : 0;
+            if (destination == "trash")
+            {
+                try { GraphUtils.TryAcceptOnce(target, item); }
+                catch (NullReferenceException error)
+                {
+                    // SlotMarker patches can throw after accepting. Verify both grids before acknowledging.
+                    Debug.LogWarning(error.ToString());
+                }
+            }
+            else if (loading || destination == "hidden" || destBayGrid != null)
             {
                 if (!GraphUtils.CanAccept(container ?? target, item)) return Receipt(request, loading ? "slot_rejected" : "no_space");
                 GraphUtils.TryAcceptOnce(container ?? target, item);
@@ -279,9 +289,9 @@ namespace WhiteDragon.Ledger
             FlushChanges();
             string observed = null;
             bool consumedIntoTrash = destination == "trash" && item.parentInventory == null &&
-                sourceInv != null && !sourceInv.childItems.Contains(item);
+                !sourceInv.childItems.Contains(item) && KindQuantity(target, item.identifier) - targetBefore == quantityBefore;
             if (destBayGrid != null && item.parentInventory == destBayGrid) observed = destination;
-            else if (destination == "trash" && ((shop.trashcanInvElement != null && item.parentInventory == shop.trashcanInvElement) || consumedIntoTrash)) observed = "trash";
+            else if (destination == "trash" && ((target.childItems.Contains(item) && !sourceInv.childItems.Contains(item)) || consumedIntoTrash)) observed = "trash";
             else if (sourceBayGrid != null && item.parentInventory == sourceBayGrid) observed = source;
             else if (source == "trash" && shop.trashcanInvElement != null && item.parentInventory == shop.trashcanInvElement) observed = "trash";
             else if (item.parentInventory != null) areas.TryGetValue(item.parentInventory, out observed);

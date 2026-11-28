@@ -40,7 +40,12 @@ namespace WhiteDragon.Ledger {
     public static class Interactable { public static bool isPaused; }
     public static class GraphUtils {
         public static bool CanAccept(GameInventory slot, GameItem item) => !slot.IsInsertLocked() && slot.TryFindOneValidInventorySlot(item) != null;
-        public static int TryAcceptOnce(GameInventory slot, GameItem item) { item.To(slot); return 0; }
+        public static bool throwAfterAccept;
+        public static int TryAcceptOnce(GameInventory slot, GameItem item) {
+            item.To(slot);
+            if (throwAfterAccept) throw new NullReferenceException("replay placement callback");
+            return 0;
+        }
         public static bool CanAccept(GameSlotInventory slot, GameItem item) => slot.childItem == null && item.identifier == "bottle";
         public static int TryAcceptOnce(GameSlotInventory slot, GameItem item) { item.To(slot); return 1; }
     }

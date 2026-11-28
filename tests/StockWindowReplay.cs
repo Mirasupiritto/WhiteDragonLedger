@@ -602,6 +602,7 @@ namespace WhiteDragon.Ledger
             Expect((string)fullTrash["status"] == "no_space" && (string)fullTrash["reason"] == "trash_full",
                 "S2 trash full returns no_space with reason=trash_full");
             shop.trashcanInvElement.replayFull = false;
+            GraphUtils.throwAfterAccept = true;
             var toTrash = ExecuteMove(new JObject
             {
                 ["command_id"] = "a2000000000000000000000000000004",
@@ -610,6 +611,8 @@ namespace WhiteDragon.Ledger
             });
             Expect((string)toTrash["status"] == "moved" && (string)toTrash["actual_area"] == "trash" &&
                 junkDust.parentInventory == shop.trashcanInvElement, "S2 move to trash succeeds");
+            GraphUtils.throwAfterAccept = false;
+            Expect(shop.trashcanInvElement.childItems.Contains(junkDust), "Y1 callback failure leaves single item in queried trash grid");
             var fromTrash = ExecuteMove(new JObject
             {
                 ["command_id"] = "a2000000000000000000000000000005",
