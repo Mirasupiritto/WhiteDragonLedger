@@ -11,7 +11,7 @@ _EXTRA_STOCK_COLUMNS = (
     ("empty", "INTEGER"), ("water_container", "INTEGER"), ("contains_water", "INTEGER"), ("liquid_main", "TEXT"),
     ("charge_remaining", "INTEGER"), ("charge_max", "INTEGER"), ("liters_remaining", "REAL"),
     ("estimated_value", "INTEGER"), ("parent_id", "INTEGER"), ("container_path", "TEXT"), ("access", "TEXT"),
-    ("stolen", "INTEGER"), ("stolen_heat", "INTEGER"),
+    ("stolen", "INTEGER"), ("stolen_heat", "INTEGER"), ("purity", "REAL"), ("grade", "TEXT"),
 )
 
 _SCHEMA_LOCK = threading.Lock()
@@ -65,8 +65,8 @@ def ensure_schema(db):
         if column not in columns:
             db.execute(f"ALTER TABLE stock ADD COLUMN {column} {col_type}")
     db.execute("CREATE INDEX IF NOT EXISTS stock_kind ON stock(kind)")
-    if migrated_liquid and columns:
-        # An older DB without liquid_main must re-import composition from published events.
+    if (migrated_liquid or "purity" not in columns) and columns:
+        # Re-import published liquid composition and chemical quality into newly added columns.
         db.execute("DELETE FROM checkpoint WHERE id=1")
 
     db.execute("""CREATE TABLE IF NOT EXISTS book_events(
@@ -81,6 +81,9 @@ def ensure_schema(db):
 
     db.execute("CREATE TABLE IF NOT EXISTS trash_checkpoint (slot INTEGER PRIMARY KEY,generation TEXT,version INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS trash_items (slot INTEGER,id INTEGER,name TEXT,kind TEXT,quantity INTEGER,PRIMARY KEY(slot,id))")
+    if "hazardous" not in {row[1] for row in db.execute("PRAGMA table_info(trash_items)")}:
+        db.execute("ALTER TABLE trash_items ADD COLUMN hazardous INTEGER")
+        db.execute("DELETE FROM trash_checkpoint")
     db.execute("""CREATE TABLE IF NOT EXISTS notified_heat(
         generation TEXT, run_id TEXT, PRIMARY KEY(generation, run_id))""")
     visit_columns = {row[1] for row in db.execute("PRAGMA table_info(visited_clients)")}

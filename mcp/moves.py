@@ -145,7 +145,7 @@ def move_items(folder: Path, item_ids, source, destination, generation, revision
         if stale_retries:
             row["stale_retries"] = stale_retries
         for field in ("name", "kind", "quantity", "observed_quantity", "bottle_label", "revision",
-                      "reason", "item_size", "target_capacity", "identity_changed", "from_container"):
+                      "reason", "item_size", "target_capacity", "suggest", "external_sorter", "identity_changed", "from_container"):
             if field in receipt:
                 row[field] = receipt[field]
         if "identity_changed" in receipt:

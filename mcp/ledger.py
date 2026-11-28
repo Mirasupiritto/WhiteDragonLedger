@@ -33,7 +33,7 @@ def _db_stock_row(row):
         "charge_remaining": row.get("charge_remaining"), "charge_max": row.get("charge_max"),
         "liters_remaining": row.get("liters_remaining"), "estimated_value": row.get("estimated_value"),
         "stolen": None if "stolen" not in row else int(bool(row["stolen"])),
-        "stolen_heat": row.get("stolen_heat"),
+        "stolen_heat": row.get("stolen_heat"), "purity": row.get("purity"), "grade": row.get("grade"),
     }
 
 
@@ -116,7 +116,7 @@ def lookup(folder: Path, database: Path | Connection, name=None, area=None, owne
                 ":size_w,:size_h,:slot_x,:slot_y,:rotatable,"
                 ":water_ml,:liquid_ml,:capacity_ml,:empty,:water_container,:contains_water,:liquid_main,"
                 ":charge_remaining,:charge_max,:liters_remaining,:estimated_value,:parent_id,:container_path,:access,"
-                ":stolen,:stolen_heat)",
+                ":stolen,:stolen_heat,:purity,:grade)",
                 (_db_stock_row(row) for row in rows),
             )
         if cursor != revision:

@@ -73,6 +73,16 @@ class LedgerReplay(unittest.TestCase):
             self.assertEqual(next(r for r in summary["items"] if r["id"]==650), row)
             self.assertEqual(self.read()["applied_records"],0)
 
+    def test_find_stock_includes_dream_dust_in_bay(self):
+        from shopdesk import allocation_stock
+        dust = dict(id=47, name="夢塵", kind="dream_dust", quantity=1, owned=True, area="bay:22",
+                    parent_id=22, container_path=[{"id":22,"name":"走私艙"}], access="direct_sale",
+                    purity=61, grade="street_standard")
+        self.event(1, op="baseline", items=[dust])
+        self.head(1)
+        result = allocation_stock(self.folder, self.db, dict(kinds=["dream_dust"], owned=True))
+        self.assertEqual(result["items"], [dust])
+
     def test_label_change_at_same_location(self):
         self.event(1, op="baseline", items=[dict(self.bottle, bottle_label="鐵鏽水")])
         self.head(1)

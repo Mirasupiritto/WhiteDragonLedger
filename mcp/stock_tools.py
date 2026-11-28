@@ -67,7 +67,7 @@ def register(server, folder, database, *, section_cache=None, item_details_compa
         Match any requested category or kind, then apply all exclusions. Searching category WATER also matches empty water containers categorized as HOUSEHOLD_GOOD and filled water containers with at least 50% water.
         Each item includes size{w,h}, slot{x,y}, rotatable, estimated_value (reference estimate), and purifier charge_remaining/liters_remaining when applicable.
         Visible variety restrictions group sellable matches by kind, one per kind for this visit.
-        Bag contents include parent_id, outer-to-inner container_path and access (unpack_first/container_locked). Unpack before sale.
+        Container contents include parent_id and outer-to-inner container_path. Storage grids use bay:<owner_id>. Smuggler bay goods with access=direct_sale can be sold in place. Chemical products include purity and grade when available.
         Includes purifier slots. Apply exclude_contraband when the visible tablet shows that restriction."""
         return shopdesk.allocation_stock(folder, database, dict(bottle_label=bottle_label, categories=categories,
             exclude_categories=exclude_categories, owned=owned, area=area, exclude_contraband=exclude_contraband, kinds=kinds, exclude_kinds=exclude_kinds))
@@ -106,7 +106,7 @@ def register(server, folder, database, *, section_cache=None, item_details_compa
         """Move owned stock between visible inventory, showcase, smuggler bays ("bay:<owner_id>"), hidden (morning/closed or open without customer, poster pulled), and trash (destination="trash", or source="trash"->inventory; rejects IMPORTANT_TAG and hazardous waste), including while open, stage owned goods onto the trade table (back) with visit (including dialogue choice_required/counter_request stages), or collect owned front/back items to inventory.
         Valid source areas: "inventory", "showcase", "front", "back", "hidden", "trash", or "bay:<owner_id>". Valid destination areas: "inventory", "showcase", "back", "hidden", "trash", or "bay:<owner_id>".
         Pass the current visit during any arrived customer visit without an active order (including ready, barter, seller-only or dialogue), or omit it at an empty counter (destination="back" always requires visit). Pass the generation and
-        starting revision from query_inventory. Automatically retries stale_observation up to 2 times with the latest revision (DLL still returns source_changed if the item moved). When space is insufficient, returns no_space or showcase_full with item_size and target_capacity and skips that item into skipped_ids.
+        starting revision from query_inventory. Automatically retries stale_observation up to 2 times with the latest revision (DLL still returns source_changed if the item moved). When space is insufficient, returns no_space or showcase_full with item_size and target_capacity and skips that item into skipped_ids. For ask_player_to_sort, ask the player to run the named external_sorter.
         Trash transfers confirm the destination after placement, including merged stacks. Stops at the first unconfirmed or rejected item. The original arguments recover completed lines and can continue pending lines."""
         return submit_batch(folder, item_ids, source, destination, generation, revision, visit=visit)
 

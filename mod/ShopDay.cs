@@ -8,57 +8,47 @@ namespace WhiteDragon.Ledger
 {
     public sealed partial class InventoryObserver
     {
-        private GameInventory trackedTrash;
-        private bool trashDirty;
         private int trashDay, trashVersion, sleepSubmittedDay;
         private JArray trashItems = new JArray();
+        private GameInventory observedTrash;
+        private readonly List<GameItem> lastTrashMembers = new List<GameItem>();
 
-        private void DetachTrash()
-        {
-            if (trackedTrash != null)
-            {
-                trackedTrash.onSlotAddItemLateFunc -= TrashChanged;
-                trackedTrash.onSlotRemoveItemLateFunc -= TrashChanged;
-                trackedTrash.onSlotChangeAmountItemFunc -= TrashChanged;
-            }
-            trackedTrash = null;
-        }
-
-        private void TrashChanged(GameItem item, GameInventory inventory, SlotMarker marker)
-        { trashDirty = true; }
+        private static GameInventory TrashGrid(EmporiumEntry shop) =>
+            shop.trashcan?.contentWindow?.childElement as GameGridInventory ?? (GameInventory)shop.trashcanInvElement;
 
         private JObject TrashSummary(int day)
         {
-            var bin = EmporiumEntry.Instance.trashcanInvElement;
-            if (bin != trackedTrash)
+            var bin = TrashGrid(EmporiumEntry.Instance);
+            bool replaced = observedTrash != bin;
+            if (replaced)
             {
-                DetachTrash();
-                trackedTrash = bin;
-                if (bin != null)
-                {
-                    bin.onSlotAddItemLateFunc += TrashChanged;
-                    bin.onSlotRemoveItemLateFunc += TrashChanged;
-                    bin.onSlotChangeAmountItemFunc += TrashChanged;
-                }
-                trashDirty = true;
+                if (observedTrash != null) areas.Remove(observedTrash);
+                observedTrash = bin;
+                if (bin != null) areas[bin] = "trash";
             }
-            if (bin == null) return new JObject { ["status"]="unavailable" };
-            if (trashDirty || trashDay != day)
-            {
-                var rows = new JArray();
+            var rows = new JArray();
+            if (bin != null)
                 foreach (var item in bin.childItems)
-                    rows.Add(new JObject { ["id"]=LocalId(item), ["name"]=item.GetDisplayName(true),
-                        ["kind"]=item.identifier, ["quantity"]=item.unitCount });
-                if (trashDay != day || !JToken.DeepEquals(rows, trashItems) || trashVersion == 0)
                 {
-                    ++trashVersion;
-                    Write("trash-" + generation + "-" + trashVersion + ".json", new JObject {
-                        ["generation"]=generation, ["version"]=trashVersion, ["day"]=day, ["items"]=rows });
-                    trashItems = rows;
+                    var row = new JObject { ["id"]=LocalId(item), ["name"]=item.GetDisplayName(true),
+                        ["kind"]=item.identifier, ["quantity"]=item.unitCount };
+                    if (IsHazardousWasteItem(item)) row["hazardous"]=true;
+                    rows.Add(row);
                 }
-                trashDirty = false;
+            if (replaced || trashDay != day || !JToken.DeepEquals(rows, trashItems) || trashVersion == 0)
+            {
+                // A player drag can skip the late slot callback. Reconcile both sides of the stock journal.
+                changed.UnionWith(lastTrashMembers);
+                lastTrashMembers.Clear();
+                if (bin != null) lastTrashMembers.AddRange(bin.childItems);
+                changed.UnionWith(lastTrashMembers);
+                ++trashVersion;
+                Write("trash-" + generation + "-" + trashVersion + ".json", new JObject {
+                    ["generation"]=generation, ["version"]=trashVersion, ["day"]=day, ["items"]=rows });
+                trashItems = rows;
                 trashDay = day;
             }
+            if (bin == null) return new JObject { ["status"]="unavailable" };
             return new JObject { ["status"]="observed", ["version"]=trashVersion,
                 ["stacks"]=trashItems.Count, ["garbage_level"]=PlayerStore.Instance.garbageLevel };
         }
@@ -315,7 +305,7 @@ namespace WhiteDragon.Ledger
                 CollectWasteInInventory(shop.invElement, seenShop, ref shopCount);
                 CollectWasteInInventory(shop.showcaseElement, seenShop, ref shopCount);
                 CollectWasteInInventory(shop.hiddenElement, seenShop, ref shopCount);
-                CollectWasteInInventory(shop.trashcanInvElement, seenShop, ref shopCount);
+                CollectWasteInInventory(TrashGrid(shop), seenShop, ref shopCount);
                 CollectWasteInItem(shop.trashcan, seenShop, ref shopCount);
             }
             return new JObject {

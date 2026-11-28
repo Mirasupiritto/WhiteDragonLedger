@@ -17,7 +17,7 @@ class TrashLedger(unittest.TestCase):
             folder = Path(temp)
             db = folder / "account.sqlite3"
             first = dict(id=12, name="杯子", kind="cup", quantity=2)
-            second = dict(id=15, name="保留物", kind="retained", quantity=1)
+            second = dict(id=15, name="保留物", kind="retained", quantity=1, hazardous=True)
 
             def replay(gen, version, day, rows, slot=4):
                 view = dict(generation=gen, day=day, slot=slot, trash=dict(status="observed",version=version))
@@ -31,6 +31,38 @@ class TrashLedger(unittest.TestCase):
             self.assertEqual(replay("a",3,10,[first,second])["items"], [first,second])
             self.assertEqual(replay("a",4,11,[second])["items"], [second])
             self.assertEqual(replay("b",1,10,[])["items"], [])
+
+    def test_manual_trash_delta_reaches_both_registered_tools(self):
+        from mcp.server.fastmcp import FastMCP
+        import stock_tools
+        from shop_day import register_day_tools
+        with tempfile.TemporaryDirectory(dir=os.environ.get("LEDGER_TEST_TEMP")) as temp:
+            folder = Path(temp)
+            gen = "a" * 32
+            server = FastMCP("trash-replay")
+            db = folder / "ledger.sqlite"
+            register_day_tools(server, folder, db)
+            stock_tools.register(server, folder, db)
+            waste = dict(id=47, name="核廢料", kind="nuclear_waste", quantity=1)
+            def publish(name, data):
+                (folder / name).write_text(json.dumps(data), encoding="utf-8")
+            def read(name, **args):
+                return json.loads(asyncio.run(server.call_tool(name, args))[0].text)
+            for version, contents in ((1, []), (2, [dict(waste, hazardous=True)])):
+                header = dict(generation=gen, revision=version, phase="OPEN", slot=13, day=26)
+                publish("head.json", dict(header, status="observed", desk_protocol=1, load_scans=1))
+                area = "inventory" if version == 1 else "trash"
+                row = dict(waste, area=area, owned=True)
+                event = dict(op="baseline", items=[row]) if version == 1 else dict(op="delta", upsert=[row], remove=[])
+                publish(f"{gen}-{version}.json", event)
+                publish(f"trash-{gen}-{version}.json", dict(generation=gen, version=version, day=26, items=contents))
+                publish(f"desk-{gen}.json", dict(header, counter=dict(cash=0), day_info=dict(calendar={},
+                        trash=dict(status="observed", version=version, stacks=len(contents)))))
+                stock = read("query_inventory", area="trash", verbose=True)
+                status = read("get_shop_status", verbose=True)
+                self.assertEqual([i["id"] for i in stock["items"]], [i["id"] for i in contents])
+                self.assertEqual(status["trash"]["items"], contents)
+                self.assertEqual(status["trash"]["version"], version)
 
     def test_sleep_waits_for_the_requested_morning_report(self):
         from mcp.server.fastmcp import FastMCP

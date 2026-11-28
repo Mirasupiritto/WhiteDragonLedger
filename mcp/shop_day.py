@@ -39,11 +39,12 @@ def trash_contents(folder, database, view):
             if (data["generation"],data["version"],data["day"]) != (generation,version,day):
                 raise ValueError("Trash snapshot differs from desk receipt")
             db.execute("DELETE FROM trash_items WHERE slot=?", (slot,))
-            db.executemany("INSERT INTO trash_items VALUES(?,?,?,?,?)",
-                           ((slot,r["id"],r["name"],r["kind"],r["quantity"]) for r in data["items"]))
+            db.executemany("INSERT INTO trash_items(slot,id,name,kind,quantity,hazardous) VALUES(?,?,?,?,?,?)",
+                           ((slot,r["id"],r["name"],r["kind"],r["quantity"],r.get("hazardous")) for r in data["items"]))
             db.execute("INSERT OR REPLACE INTO trash_checkpoint VALUES(?,?,?)",(slot,generation,version))
-        rows = db.execute("SELECT id,name,kind,quantity FROM trash_items WHERE slot=? ORDER BY id",(slot,))
-        return {**summary,"items":[dict(row) for row in rows]}
+        rows = db.execute("SELECT id,name,kind,quantity,hazardous FROM trash_items WHERE slot=? ORDER BY id",(slot,))
+        return {**summary,"items":[{**{k:row[k] for k in ("id","name","kind","quantity")},
+                                      **({"hazardous": True} if row["hazardous"] else {})} for row in rows]}
 
 
 def register_day_tools(server, folder, database, section_cache=None):
@@ -55,7 +56,7 @@ def register_day_tools(server, folder, database, section_cache=None):
 
     @server.tool()
     def get_shop_status(verbose: bool = False) -> dict:
-        """Current cash, calendar events, rent, trash contents, night report, shop appeal, status summary (including injury), nuclear_waste counts and sleep costs inside the pawnshop.
+        """Current cash, calendar events, rent, observed trash contents (hazardous waste marked hazardous), night report, shop appeal, status summary (including injury), nuclear_waste counts and sleep costs inside the pawnshop.
         Includes health, addiction penalties, sentinel deadlines, weekly obligations and active alerts. Includes security evidence, contraband counts and last_save. verbose=True includes the wanted poster roster and base bounties.
         Unchanged calendar/trash/sleep/security/save sections are omitted after the first read on this connection unless verbose=True."""
         view = shop_status(folder)

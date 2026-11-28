@@ -5,15 +5,15 @@ namespace WhiteDragon.Ledger
 {
     public sealed partial class InventoryObserver
     {
-        // Only actual storage grids of portable bags. Machine output and inspection props have other semantics.
+        // Only a storage container’s own grid, never a machine input or output slot.
         private readonly Dictionary<GameItem, (GameInventory grid, bool locked)> bagGrids =
             new Dictionary<GameItem, (GameInventory, bool)>();
 
         private static GameInventory BagGrid(GameItem bag) =>
-            IsBackpackOrPouch(bag) ? bag.contentWindow?.childElement as GameGridInventory : null;
+            (IsBackpackOrPouch(bag) || IsOpenableStorageContainer(bag)) ? bag.contentWindow?.childElement as GameGridInventory : null;
 
         private static bool BagLocked(GameItem bag, GameInventory grid) =>
-            GeneralHelper.IsItemLocked(bag) || bag.contentWindow.isLocked || grid.IsRemoveLocked();
+            (IsBackpackOrPouch(bag) && GeneralHelper.IsItemLocked(bag)) || bag.contentWindow.isLocked || grid.IsRemoveLocked();
 
         private void OnBagItemChanged(GameItem item, GameInventory grid, SlotMarker marker)
         {
@@ -72,6 +72,7 @@ namespace WhiteDragon.Ledger
                 var bag = slot.GetParentItem();
                 if (bag == null || BagGrid(bag) != slot || !GeneralHelper.IsItemEffectivelyOwned(bag) ||
                     !seen.Add(bag)) return null;
+                if (!IsBackpackOrPouch(bag) && bag.contentWindow.isLocked) return null;
                 locked |= BagLocked(bag,slot);
                 path?.AddFirst(new JObject { ["id"]=LocalId(bag), ["name"]=bag.GetDisplayName(true) });
                 slot = bag.parentInventory;
@@ -86,11 +87,14 @@ namespace WhiteDragon.Ledger
             var path = new JArray();
             string area = BagRoot(item,path,out bool locked);
             if (area == null || path.Count == 0) return null;
-            var row = StockRow(item,area);
+            var parent = item.parentInventory.GetParentItem();
+            bool storage = !IsBackpackOrPouch(parent) && area != "trash";
+            var row = StockRow(item, storage ? "bay:" + LocalId(parent) : area);
             row["owned"] = GeneralHelper.IsItemEffectivelyOwned(item);
             row["container_path"] = path;
             row["parent_id"] = path.Last["id"];
-            row["access"] = locked || GeneralHelper.IsItemLocked(item) ? "container_locked" : "unpack_first";
+            row["access"] = locked || GeneralHelper.IsItemLocked(item) ? "container_locked" :
+                storage && IsSmugglerBayContainer(parent) ? "direct_sale" : "unpack_first";
             return row;
         }
 

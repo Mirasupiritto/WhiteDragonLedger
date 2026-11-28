@@ -30,6 +30,7 @@ namespace WhiteDragon.Ledger
                 row["stolen"] = true;
                 row["stolen_heat"] = StolenHelper.GetFoundChance(item);
             }
+            AddChemicalPurityFields(item, row);
             EnrichStockRow(item, row);
             return row;
         }

@@ -42,14 +42,14 @@ STOCK_DETAIL_COLUMNS = (
     "size_w,size_h,slot_x,slot_y,rotatable,"
     "water_ml,liquid_ml,capacity_ml,empty,water_container,contains_water,liquid_main,"
     "charge_remaining,charge_max,liters_remaining,estimated_value,parent_id,container_path,access,"
-    "stolen,stolen_heat"
+    "stolen,stolen_heat,purity,grade"
 )
 
 
 def row_to_item(row):
     raw = dict(row)
     item = {}
-    for key in ("id", "name", "kind", "area", "owned", "quantity", "bottle_label", "machine_id", "can_take_now", "save_id"):
+    for key in ("id", "name", "kind", "area", "owned", "quantity", "bottle_label", "machine_id", "can_take_now", "save_id", "purity", "grade"):
         if raw.get(key) is not None:
             item[key] = raw[key]
     if raw.get("liquid_main"):
