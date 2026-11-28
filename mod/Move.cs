@@ -96,7 +96,7 @@ namespace WhiteDragon.Ledger
                 item?.parentInventory != null &&
                 (GeneralHelper.IsItemOwned(item) || (source == "front" && destination == "back")) &&
                 ((destBayGrid != null && item.parentInventory == destBayGrid) ||
-                 (destination == "trash" && shop.trashcanInvElement != null && item.parentInventory == shop.trashcanInvElement) ||
+                 (destination == "trash" && shop.trashcanInvElement?.childItems.Contains(item) == true) ||
                  (areas.TryGetValue(item.parentInventory, out var current) && current == destination)))
             {
                 var settled = Receipt(request, "already_in_destination");
@@ -206,7 +206,7 @@ namespace WhiteDragon.Ledger
                 }
                 else if (source == "trash")
                 {
-                    if (shop.trashcanInvElement == null || item.parentInventory != shop.trashcanInvElement)
+                    if (shop.trashcanInvElement?.childItems.Contains(item) != true)
                         return Receipt(request, "source_changed");
                 }
                 else if (!areas.TryGetValue(item.parentInventory, out var actual) || actual != source)
@@ -268,9 +268,13 @@ namespace WhiteDragon.Ledger
             int quantityBefore = item.unitCount;
             var sourceInv = item.parentInventory;
             int targetBefore = trashMove ? KindQuantity(target, item.identifier) : 0;
-            if (destination == "trash")
+            if (trashMove)
             {
-                try { GraphUtils.TryAcceptOnce(target, item); }
+                try
+                {
+                    if (destination == "trash") GraphUtils.TryAcceptOnce(target, item);
+                    else ModHelper.MoveItemToInventory(item);
+                }
                 catch (NullReferenceException error)
                 {
                     // SlotMarker patches can throw after accepting. Verify both grids before acknowledging.
@@ -284,20 +288,22 @@ namespace WhiteDragon.Ledger
             }
             else if (destination == "showcase") ModHelper.MoveItemToDisplayCase(item);
             else ModHelper.MoveItemToInventory(item);
+            if (trashMove) trashDirty = true;
             changed.Add(item);
             ScanKnownIdentities();
             FlushChanges();
             string observed = null;
-            bool consumedIntoTrash = destination == "trash" && item.parentInventory == null &&
+            bool consumedByTarget = trashMove && item.parentInventory == null &&
                 !sourceInv.childItems.Contains(item) && KindQuantity(target, item.identifier) - targetBefore == quantityBefore;
             if (destBayGrid != null && item.parentInventory == destBayGrid) observed = destination;
-            else if (destination == "trash" && ((target.childItems.Contains(item) && !sourceInv.childItems.Contains(item)) || consumedIntoTrash)) observed = "trash";
+            else if (destination == "trash" && ((target.childItems.Contains(item) && !sourceInv.childItems.Contains(item)) || consumedByTarget)) observed = "trash";
             else if (sourceBayGrid != null && item.parentInventory == sourceBayGrid) observed = source;
-            else if (source == "trash" && shop.trashcanInvElement != null && item.parentInventory == shop.trashcanInvElement) observed = "trash";
+            else if (source == "trash" && shop.trashcanInvElement.childItems.Contains(item)) observed = "trash";
+            else if (source == "trash" && (target.childItems.Contains(item) || consumedByTarget)) observed = "inventory";
             else if (item.parentInventory != null) areas.TryGetValue(item.parentInventory, out observed);
             if (container != null && item.parentInventory == container) observed = "purifier";
             bool sourceCleared = container == null || (loading ? container.childItem == item : container.childItem == null);
-            bool quantityMatches = item.unitCount == quantityBefore || consumedIntoTrash;
+            bool quantityMatches = item.unitCount == quantityBefore || consumedByTarget;
             string status = sourceCleared && observed == destination && quantityMatches ? "moved" :
                 observed == source && item.unitCount == quantityBefore ? "not_moved" : "outcome_unknown";
             var spaceTarget = !loading && destination == "showcase" ? target : !loading && destination == "inventory" ? shop.invElement : null;
@@ -332,7 +338,7 @@ namespace WhiteDragon.Ledger
             if (BottleLabel(item) is string label) result["bottle_label"] = label;
             if (sourceBay != null) result["from_container"] = FromContainerJson(sourceBay);
             result["actual_area"] = observed;
-            result["quantity"] = consumedIntoTrash ? quantityBefore : item.unitCount;
+            result["quantity"] = consumedByTarget ? quantityBefore : item.unitCount;
             AttachReceiptIdentityChanges(result);
             return result;
         }

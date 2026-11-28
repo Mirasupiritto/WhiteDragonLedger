@@ -359,7 +359,7 @@ namespace WhiteDragon.Ledger {
         public static void WriteModDataFileText(string m,string k,string v) { data[k]=v; }
         public static void DeleteModDataFile(string m,string k) { data.Remove(k); }
         public static void MoveItemToFrontCounter(GameItem i) { i.To(EmporiumEntry.Instance.frontInvinvElement); }
-        public static void MoveItemToInventory(GameItem i) { i.To(EmporiumEntry.Instance.invElement); }
+        public static void MoveItemToInventory(GameItem i) { i.To(EmporiumEntry.Instance.invElement); if (GraphUtils.throwAfterAccept) throw new NullReferenceException("replay inventory callback"); }
         public static void MoveItemToDisplayCase(GameItem i) { i.To(EmporiumEntry.Instance.showcaseElement); }
         public static Func<GameItem, bool> blockBackPlacement;
         public static void MoveItemToBackCounter(GameItem i) {
