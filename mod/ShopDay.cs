@@ -16,6 +16,8 @@ namespace WhiteDragon.Ledger
         private static GameInventory TrashGrid(EmporiumEntry shop) =>
             shop.trashcan?.contentWindow?.childElement as GameGridInventory ?? (GameInventory)shop.trashcanInvElement;
 
+        private static bool IsInTrash(GameItem item) => TrashGrid(EmporiumEntry.Instance)?.childItems.Contains(item) == true;
+
         private JObject TrashSummary(int day)
         {
             var bin = TrashGrid(EmporiumEntry.Instance);
