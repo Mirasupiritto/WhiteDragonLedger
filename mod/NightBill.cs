@@ -41,9 +41,17 @@ namespace WhiteDragon.Ledger
                     bill["services"] = services;
                 }
             }
-            if (!JToken.DeepEquals(previousBill, bill))
+            var signature = (JObject)bill.DeepClone();
+            if (!open)
             {
-                previousBill = (JObject)bill.DeepClone();
+                var selected = new JArray();
+                foreach (var service in PlayerStore.Instance.storeService)
+                    if (service.unlocked && service.isUsing) selected.Add(new JArray(service.id, service.cost));
+                signature["selected"] = selected;
+            }
+            if (!JToken.DeepEquals(previousBill, signature))
+            {
+                previousBill = signature;
                 billToken = Guid.NewGuid().ToString("N");
             }
             bill["bill_token"] = billToken;

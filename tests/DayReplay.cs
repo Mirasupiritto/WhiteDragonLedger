@@ -76,7 +76,7 @@ namespace WhiteDragon.Ledger
         public bool IsOpen; public int submissions;
         public void OnEndDayButtonClick(){submissions++;IsOpen=false;}
     }
-    public class StoreBedroll { public void OnClick(){EndOfDayUIManager.Instance.IsOpen=true;} }
+    public class StoreBedroll { public static int clicks; public void OnClick(){clicks++;EndOfDayUIManager.Instance.IsOpen=true;} }
     public sealed partial class InventoryObserver {
         private void ReplayDay() {
             var store=PlayerStore.Instance;
@@ -139,9 +139,19 @@ namespace WhiteDragon.Ledger
             request["service_cost"]=5;
             HealthData.sentinel=true;
             store.healthData.daysSinceSentinelInjection=6;
+            EndOfDayUIManager.Instance.IsOpen=false;
+            request["bill_token"]=NightBill()["bill_token"];
+            var billBeforeChange=request["bill_token"].ToString();
+            store.storeService[0].id="cleaning";
+            var changedBill=new JObject();
+            Expect(SubmitSleep(request,changedBill)=="bill_changed" && (string)changedBill["bill_token"]!=billBeforeChange &&
+                !EndOfDayUIManager.Instance.IsOpen, "Y5 changed closed bill returns fresh token");
+            request["bill_token"]=changedBill["bill_token"];
+            int clicksBeforeSleep=StoreBedroll.clicks;
             var sleepReceipt=new JObject();
             Expect(SubmitSleep(request,sleepReceipt)=="sleep_submitted" && (string)sleepReceipt["alerts"][0]["stage"]=="warning" && SubmitSleep(request,new JObject())=="day_changed_or_pending" &&
                 EndOfDayUIManager.Instance.submissions==1,"one night only");
+            Expect(StoreBedroll.clicks==clicksBeforeSleep+1, "Y5 matching closed bill opened for sleep");
             HealthData.sentinel=false;
             // Night report, appeal, and status summary
             var startUi = StartOfDayUIManager.Instance;

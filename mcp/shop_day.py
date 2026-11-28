@@ -89,7 +89,7 @@ def register_day_tools(server, folder, database, section_cache=None):
 
     @server.tool()
     def sleep(generation: str, revision: int, day: int, service_cost: int, bill_token: str | None = None) -> dict:
-        """Confirm sleep with the day and exact nightly cost. Returns pre-sleep and newly observed morning alerts. Pass the reviewed bill_token to bind its service selection."""
+        """Confirm sleep with the day and exact nightly cost. Returns pre-sleep and newly observed morning alerts. Pass the reviewed bill_token to bind its service selection. A matching closed bill opens automatically."""
         if day < 1 or service_cost < 0:
             raise ValueError("Use day and service_cost from get_shop_status")
         args = {"day": day, "service_cost": service_cost}
