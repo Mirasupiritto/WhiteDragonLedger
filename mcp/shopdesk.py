@@ -139,7 +139,8 @@ def allocation_stock(folder, database, query):
     sold = set(demand["sold_kinds"])
     groups = {}
     for item in result["items"]:
-        if item["owned"] and item["area"] in {"inventory","showcase"} and "parent_id" not in item:
+        if item["owned"] and (item.get("access") == "direct_sale" or
+                              (item["area"] in {"inventory","showcase"} and "parent_id" not in item)):
             groups.setdefault(item["kind"], []).append(item["id"])
     result.update(visit=counter["visit"], allocation_status=demand["status"], sold_kinds=demand["sold_kinds"],
                   allocation_hint=demand["allocation_hint"],

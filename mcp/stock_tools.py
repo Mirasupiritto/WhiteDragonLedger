@@ -67,7 +67,7 @@ def register(server, folder, database, *, section_cache=None, item_details_compa
         Match any requested category or kind, then apply all exclusions. Searching category WATER also matches empty water containers categorized as HOUSEHOLD_GOOD and filled water containers with at least 50% water.
         Each item includes size{w,h}, slot{x,y}, rotatable, estimated_value (reference estimate), and purifier charge_remaining/liters_remaining when applicable.
         Visible variety restrictions group sellable matches by kind, one per kind for this visit.
-        Bag contents include parent_id, outer-to-inner container_path and access (unpack_first/container_locked). Unpack before sale.
+        Container contents include parent_id and outer-to-inner container_path. Storage grids use bay:<owner_id>. Smuggler bay goods with access=direct_sale can be sold in place. Chemical products include purity and grade when available.
         Includes purifier slots. Apply exclude_contraband when the visible tablet shows that restriction."""
         return shopdesk.allocation_stock(folder, database, dict(bottle_label=bottle_label, categories=categories,
             exclude_categories=exclude_categories, owned=owned, area=area, exclude_contraband=exclude_contraband, kinds=kinds, exclude_kinds=exclude_kinds))

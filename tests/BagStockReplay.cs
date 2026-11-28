@@ -93,6 +93,21 @@ namespace WhiteDragon.Ledger
             bag.To(null); changed.Add(bag);
             Flush();
             Expect(!known.ContainsKey(LocalId(existing)) && grid.onSlotAddItemLateFunc==null,"detach and remove all bag goods on departure");
+            var bay=Item(653,"smuggler_bay_mini",1);
+            bay.waterTags.Add("LOCKED_TAG"); // Fixed in place; its storage remains accessible.
+            var bayGrid=new GameGridInventory(3,3) {owner=bay};
+            bay.contentWindow=new PixelWindow {childElement=bayGrid};
+            var dust=Item(8901,"dream_dust",1);
+            dust.associatedId=61;
+            dust.bookTagValue="street_standard";
+            dust.waterTags.Add("CHEMICAL_PRODUCT_PURITY_TAG");
+            dust.To(bayGrid);
+            changed.Add(bay);
+            Flush();
+            var stock=known[LocalId(dust)];
+            Expect((string)stock["area"]=="bay:"+LocalId(bay) && (int)stock["parent_id"]==LocalId(bay) &&
+                (string)stock["access"]=="direct_sale" && (double)stock["purity"]==61 &&
+                (string)stock["grade"]=="street_standard", "Z2 owned bay publishes dream dust with purity and grade");
             DetachBagGrids();
             EmporiumEntry.Instance=originalShop;
             Console.WriteLine("Bag replay passed: baseline, pack, move, unpack, lock and leave; one full scan.");
