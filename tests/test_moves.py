@@ -130,6 +130,14 @@ class MoveMailbox(unittest.TestCase):
     def batch(self, ids):
         return move_items(self.folder, ids, "showcase", "inventory", self.generation, 2)
 
+    def test_batch_preserves_external_sort_hint(self):
+        receipt = dict(status="no_space", actual_area="showcase", reason="inventory_full",
+                       suggest="ask_player_to_sort", external_sorter="Smart Inventory Arrange")
+        with patch("moves.move_item", return_value=receipt):
+            result = self.batch([26])
+        self.assertEqual(result["items"][0]["suggest"], receipt["suggest"])
+        self.assertEqual(result["items"][0]["external_sorter"], receipt["external_sorter"])
+
     def test_batch_chains_native_receipts_and_replays(self):
         self.check_batch_replay("showcase")
 

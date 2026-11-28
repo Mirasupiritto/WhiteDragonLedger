@@ -173,7 +173,13 @@ namespace WhiteDragon.Ledger
             var returnToInv = (JObject)shelve.DeepClone();
             returnToInv["source"] = "showcase"; returnToInv["destination"] = "inventory"; returnToInv["revision"] = sequence;
             shop.invElement.replayFull = true;
+            var sorter = new LoadedMod { WorkshopId=3829206666UL, IsEnabled=true };
+            sorter.Manifest.Name="Smart Inventory Arrange";
+            InventorySorting.Observe(sorter);
             var invNoSpace = ExecuteMove(returnToInv);
+            Expect((string)invNoSpace["suggest"]=="ask_player_to_sort" &&
+                (string)invNoSpace["external_sorter"]=="Smart Inventory Arrange", "Z4 identify external sorter on fragmented inventory");
+            sorter.IsEnabled=false;
             Expect((string)invNoSpace["status"] == "no_space" && (string)invNoSpace["reason"] == "inventory_full" &&
                 (int)invNoSpace["item_size"]["w"] == 1 &&
                 (int)invNoSpace["target_capacity"]["w"] == 24 &&

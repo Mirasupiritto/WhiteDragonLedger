@@ -168,6 +168,12 @@ namespace WhiteDragon.Ledger
 
         private static void AttachSpaceFailure(GameItem item, GameInventory target, JObject receipt)
         {
+            if (target == EmporiumEntry.Instance.invElement && (string)receipt["status"] == "no_space" &&
+                InventorySorting.ActiveSorter is LoadedMod sorter)
+            {
+                receipt["suggest"] = "ask_player_to_sort";
+                receipt["external_sorter"] = sorter.Manifest.Name;
+            }
             receipt["item_size"] = ItemSize(item);
             if (InventoryCapacity(target) is JObject cap) receipt["target_capacity"] = cap;
         }

@@ -47,10 +47,12 @@ namespace WhiteDragon.Ledger
 
         public static void Reset() => sorters.Clear();
 
+        public static LoadedMod ActiveSorter => sorters.FirstOrDefault(mod => mod.IsEnabled);
+
         public static string Blocker(JObject receipt)
         {
             if (mode.Value == "off") return "inventory_sort_disabled";
-            var external = sorters.FirstOrDefault(mod => mod.IsEnabled);
+            var external = ActiveSorter;
             if (mode.Value == "auto" && external != null)
             {
                 receipt["provider"] = external.Manifest.Name;
