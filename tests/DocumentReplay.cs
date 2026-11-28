@@ -62,6 +62,31 @@ namespace WhiteDragon.Ledger
         public void FlipRightClicked() { if (currentPage + 1 < 2) { currentPage++; onFlip?.Invoke(currentPage); } }
         public void CloseUI() { panel.activeInHierarchy = panel.activeSelf = false; }
     }
+    public class PaperUIPanel { public PaperUI owner; }
+    public static class PaperBookRegistry
+    {
+        public class Entry { public string registeredItemId, bookId; public PaperUI open; }
+        public static List<Entry> All = new List<Entry>();
+    }
+    public class PaperUI
+    {
+        public class PageData { public string name; }
+        public class BookData { public List<PageData> pages = new List<PageData>(); }
+        public BookData Data = new BookData();
+        public UnityEngine.GameObject Root = new UnityEngine.GameObject();
+        public UnityEngine.Transform Content => Root.transform;
+        public string Id, ModId;
+        public int CurrentPage;
+        public int PageCount => Data.pages.Count;
+        public bool IsVisible = true;
+        public void Close() { IsVisible = false; }
+        public void FlipTo(int index)
+        {
+            CurrentPage = index;
+            for (int i=0; i<Content.Count; i++) Content[i].gameObject.activeInHierarchy = i==index;
+        }
+    }
+
     public class PaperUIManager
     {
         public static PaperUIManager Instance = new PaperUIManager();
@@ -301,6 +326,29 @@ namespace WhiteDragon.Ledger
             Expect((string)Inspect(textBook)["pages"][0]["body"]=="Page one", "native book table");
             StoreBookData.bookDatas.Remove(textBook.bookTagValue);
             Expect((string)Inspect(textBook)["reason"]=="missing_book_text", "missing text-table key");
+            var manual = Document("be_brewing_manual");
+            manual.waterTags.Add(MiscItemDirectory.GUIDE_PAPER_TAG);
+            var reader = new PaperUI { ModId="brewing_expansion", Id="brewing_expansion:be_brewing_manual", IsVisible=false };
+            foreach (var name in new[] { "凡間單釀", "凡間雙穗" })
+            {
+                var page = Label(name == "凡間單釀" ? "黃葡萄 × 2 → 白蘭地酒" : "小麥＋黃葡萄 → 爵士");
+                page.transform.name = "page_" + reader.PageCount;
+                reader.Content.Add(page.transform);
+                reader.Data.pages.Add(new PaperUI.PageData { name=name });
+            }
+            reader.FlipTo(0);
+            PaperBookRegistry.All.Add(new PaperBookRegistry.Entry { bookId=manual.identifier, open=reader });
+            manual.onTestActivate = () => reader.IsVisible = !reader.IsVisible;
+            var manualDoc = Inspect(manual);
+            Expect((string)manualDoc["source"]=="paper_ui" && (int)manualDoc["page_count"]==2 &&
+                (string)manualDoc["pages"][1]["name"]=="凡間雙穗" &&
+                (string)manualDoc["pages"][1]["lines"][0]=="小麥＋黃葡萄 → 爵士" &&
+                manualDoc["pages"][0]["lines"].Count()==1 && !reader.IsVisible, "read generated pages and close only the temporary book");
+            reader.IsVisible=true;
+            reader.FlipTo(1);
+            Inspect(manual);
+            Expect(reader.IsVisible && reader.CurrentPage==1 && manual.responseClicks==1, "preserve the already open registered book and page");
+            PaperBookRegistry.All.Clear();
             multi.books.Clear();
             System.Console.WriteLine("Shop document replay passed.");
         }

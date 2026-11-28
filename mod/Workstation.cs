@@ -247,7 +247,16 @@ namespace WhiteDragon.Ledger
             workstations.TryGetValue(id, out var prior);
             if (inspecting)
                 return InspectWorkstation(id, read, prior, request, receipt);
-            if (phase != "MORNING" && phase != "CLOSED" && (archive || !CanInteractWithStock(owner))) return "shop_open";
+            if (phase != "MORNING" && phase != "CLOSED")
+            {
+                if (archive && phase != "OPEN") return "shop_open";
+                if (archive && action != "close_archive" && (visitId != null || PlayerStore.Instance.IsClientPresent()))
+                {
+                    receipt["reason"] = "customer_present";
+                    return "shop_open";
+                }
+                if (!archive && !CanInteractWithStock(owner)) return "shop_open";
+            }
             if (window.isLocked || (!archive && GeneralHelper.IsItemLocked(owner)) || Interactable.isPaused) return "locked";
             if (action == "close_archive")
                 return CloseArchiveWindow(id, window, prior, request);
@@ -306,8 +315,7 @@ namespace WhiteDragon.Ledger
             }
             // Native double-click opens an owned item's contents independently of its removal lock and trade order.
             string reason = null, retry = null;
-            if (archive && phase == "OPEN") { reason="archive_closed_during_business"; retry="shop_closed"; }
-            else if (window.isLocked) { reason="window_locked"; retry="window_unlocked"; }
+            if (window.isLocked) { reason="window_locked"; retry="window_unlocked"; }
             else if (GenericConfirmationUIManager.Instance?.panel?.activeInHierarchy == true)
                 { reason="confirmation_open"; retry="confirmation_closed"; }
             else if (Interactable.isPaused) { reason="paused"; retry="game_resumed"; }

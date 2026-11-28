@@ -23,6 +23,7 @@ namespace WhiteDragon.Ledger
             internal string Key, Route;
             internal GameObject Panel;
             internal GameItem Item;
+            internal PaperUI Paper;
             internal Root(string key,GameObject panel,string route=null,GameItem item=null)
             { Key=key; Panel=panel; Route=route; Item=item; }
         }
@@ -46,7 +47,10 @@ namespace WhiteDragon.Ledger
             yield return new Root("note",HandnoteUIManager.Instance?.panel);
             yield return new Root("pages",MultiPageUIManager.Instance?.panel);
             yield return new Root("paper",PaperUIManager.Instance?.panel);
-            yield return new Root("inspection",InspectionUIManager.Instance?.panel,"player_visual_check");
+            foreach (var paper in PaperBooks.Visible())
+                yield return new Root(string.IsNullOrEmpty(paper.Id) ? "paper_book" : "paper_book:" + paper.Id,
+                    paper.Root) { Paper=paper };
+            yield return new Root("inspection",InspectionUIManager.Instance?.panel,null,InspectionUIManager.Instance?.currentInspectingItem);
             yield return new Root("logo_reference",RepublicLogoUIManager.Instance?.panel,"player_visual_check");
             yield return new Root("water_strip",WaterStripUIManager.Instance?.panel,"water_panel");
             yield return new Root("scratch_card",ScratcherUIManager.Instance?.ui,"scratch_card");
@@ -97,6 +101,8 @@ namespace WhiteDragon.Ledger
             var lifetime=Lifetime(root.Panel);
             var view=new ItemPanelView { Key=root.Key,
                 Identity=root.Key+"/"+root.Panel.GetInstanceID()+"/"+lifetime.Epoch+"/"+root.Item?.GetUniqueID() };
+            if (root.Paper != null) PaperBooks.AddPageControl(view, root.Paper);
+            if (root.Key == "inspection") return InspectionPanelView(view, root.Item);
             switch (root.Key)
             {
                 case "chemical_scanner": view.Close=ChemScannerUIManager.Instance.Close; break;
@@ -112,6 +118,60 @@ namespace WhiteDragon.Ledger
                 if (label.isActiveAndEnabled && !string.IsNullOrWhiteSpace(label.text)) view.Text.Add(label.text.Trim());
             foreach (var control in root.Panel.GetComponentsInChildren<Selectable>())
                 if (control.isActiveAndEnabled) Add(view,control);
+            return view;
+        }
+
+        private static ItemPanelView InspectionPanelView(ItemPanelView view, GameItem item)
+        {
+            var ui = InspectionUIManager.Instance;
+            string[] ids = null;
+            string category = null, condition = null;
+            if (item != null && ui?.confrontPanel?.activeInHierarchy == true && ui.appraisalPanel?.activeInHierarchy != true)
+            {
+                if (item.IsTag("CIGARETTE_TAG"))
+                {
+                    category = "CATEGORY_GENUINE_CIGARETTE"; condition = "genuineCigarette";
+                    ids = new[] { "CIGARETTE_LETTERING_ISSUE", "CIGARETTE_COLOR_ISSUE", "CIGARETTE_SEAL_ISSUE", "CIGARETTE_LOGO_ISSUE", "CIGARETTE_BOX_ISSUE" };
+                }
+                else if (item.IsTag("FOOD_STAMP_TAG"))
+                {
+                    category = "CATEGORY_GENUINE_STAMP"; condition = "genuineStamp";
+                    ids = new[] { "STAMP_LETTERING_ISSUE", "STAMP_LOGO_ISSUE", "STAMP_SEAL_ISSUE", "STAMP_AMOUNT_ISSUE", "STAMP_CHIP_ISSUE" };
+                }
+                else if (item.IsTag("INS_INJECTOR_TAG"))
+                {
+                    category = "CATEGORY_GENUINE_INJECTOR"; condition = "genuineInjector";
+                    ids = new[] { "ISSUE_INDICATOR", "ISSUE_LABEL", "ISSUE_SERIAL", "ISSUE_BODY", "ISSUE_COLOR" };
+                }
+            }
+            if (ids == null) { view.DelegateTo = "player_visual_check"; return view; }
+            bool genuineClaim = item.FindItemFeatureByCategory(category)?.GetCurrentItemCondition()?.identifier == condition;
+            if (!genuineClaim) ids = new[] { "GENUINE" };
+            var toggles = new[] { ui.toggle1, ui.toggle2, ui.toggle3, ui.toggle4, ui.toggle5 };
+            var visible = new List<Toggle>();
+            var issues = new JArray();
+            int selected = -1;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var toggle = toggles[i];
+                if (toggle == null || !toggle.gameObject.activeInHierarchy) continue;
+                int index = visible.Count;
+                visible.Add(toggle);
+                if (toggle.isOn) selected = index;
+                issues.Add(new JObject { ["index"]=index, ["id"]=ids[i],
+                    ["label"]=toggle.GetComponentInChildren<TMP_Text>()?.text, ["selected"]=toggle.isOn });
+            }
+            bool locked = InspectionUIManager.IsConfrontLocked();
+            bool canSubmit = !locked && selected >= 0 && PlayerStore.Instance?.currentClientInstance != null;
+            view.Inspection = new JObject { ["item_name"]=item.GetDisplayName(true), ["kind"]=item.identifier,
+                ["claim_mode"]=genuineClaim ? "genuine_claim" : "counterfeit_claim",
+                ["title"]=System.Text.RegularExpressions.Regex.Replace(ui.confrontTitleTMP?.text ?? "", "<[^>]*>", "").Trim(),
+                ["already_confronted"]=item.IsTag("ALREADY_CONFRONTED_TAG"), ["confront_locked"]=locked,
+                ["can_confront"]=canSubmit, ["issues"]=issues };
+            var button = ui.confrontPanel.GetComponentsInChildren<Button>().FirstOrDefault(b => b.isActiveAndEnabled);
+            view.SetConfrontControls(issues, selected, locked, canSubmit, button?.GetComponentInChildren<TMP_Text>()?.text ?? "對質",
+                index => { ui.ResetAllConfrontToggle(); visible[index].isOn = true; }, ui.OnConfront);
+            view.Close = ui.CloseUI;
             return view;
         }
 

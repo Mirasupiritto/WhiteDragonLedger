@@ -59,6 +59,8 @@ def register(server, folder):
         """Read the current item's native panel. Reuse panel_token for changes. Choose a visible enabled control by ID
         using the last token. For select_panel read the desired panel by name, then focus or close with its token. Buttons take no value, choices take a zero-based index, scroll takes 0..1, rename takes text.
         Applied actions return the updated panel under after. Dedicated panels specify the next tool or player action.
+        In an inspection confrontation, choose issue by index, issue ID or visible label, then confront with the updated token. Follow confront.next_tool through the seller dialogue and request a fresh quote.
+        Open PaperUI books expose the visible page text, navigation buttons and a zero-based page choice.
         A chemical_scanner view adds a live scan (components by volume, tested/label purity, effects); token rereads return scan only when it changes."""
         if mode=="read":
             return counter.command(folder, "item_panel", generation, revision, mode=mode,
@@ -73,14 +75,14 @@ def register(server, folder):
                             since_token: str | None = None) -> dict:
         """Inspect an owned inventory/showcase item, or a directly held owned back-counter item after closing.
         Pass the local ID of the item itself as owner_id (never 0, the area or save_id). Pass open_if_closed=True to open and read during a visit, including a move-locked machine. An opening block includes reason and retry_when. Slot items include save_id for matching night loot.
-        Read a document by its own ID, including inside an open archive. window.document contains original pages, text, structured terms, or a reason (image_only_guide for image pages). Other windows return visible slots, text and controls (single-item slots report accepts="one_item"; chem_finisher reports recipe_id and button actions configure/output; evaporator reports battery energy, container liquid summary, and distillate_capture status). Pass the last token as since_token for changes only."""
+        Read a document by its own ID, including inside an open archive. PaperUI books return currently generated pages and restore the original page or close a temporary reader. window.document contains original pages, text, structured terms, or a reason (image_only_guide for image pages). Other windows return visible slots, text and controls (single-item slots report accepts="one_item"; chem_finisher reports recipe_id and button actions configure/output; evaporator reports battery energy, container liquid summary, and distillate_capture status). Pass the last token as since_token for changes only."""
         return counter.command(folder, "inspect_window", generation, revision, owner_id=owner_id,
                                open_if_closed=open_if_closed, since_token=since_token, read_id=uuid4().hex)
 
     @server.tool()
     def inspect_archive(generation: str, revision: int, mode: Literal["read", "open", "close"] = "read",
                         window_token: str | None = None) -> dict:
-        """Read the fixed filing box, or explicitly open/close it before or after business.
+        """Read the fixed filing box, or open/close it even during business, and inspect a filed document by its own ID. While open for business, file or retrieve items when the counter is idle.
         For changes only pass the previous window token. Store/retrieve with transfer_slot_item using the returned owner and control."""
         if mode == "close":
             if not window_token:

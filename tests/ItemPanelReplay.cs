@@ -29,8 +29,10 @@ namespace WhiteDragon.Ledger
     {
         internal static ItemPanelView panel;
         internal static ItemPanelView second;
+        internal static Func<ItemPanelView> livePanel;
         internal static ItemPanelView Current(string requested=null)
         {
+            if (livePanel!=null) return livePanel();
             if (requested==null && second==null) return panel;
             if (requested==panel?.Key) return panel;
             if (requested==second?.Key && requested!=null) return second;
@@ -78,6 +80,51 @@ namespace WhiteDragon.Ledger
             Expect(ActAtCounter(Request("read"),reply)=="dedicated_panel" && (string)reply["next"]=="player_visual_check","visual judgement stays with player");
             NativeItemPanels.panel=null;
             Expect(ActAtCounter(Request("read"),reply)=="panel_closed","closed panel releases last observation");
+
+            ItemPanelView Inspection(bool selectedIssue)
+            {
+                var issues = new JArray(new JObject { ["index"]=0, ["id"]="CIGARETTE_SEAL_ISSUE", ["label"]="防伪标问题", ["selected"]=selectedIssue });
+                var view = new ItemPanelView { Key="inspection", Identity="inspection/71",
+                    Inspection=new JObject { ["issues"]=issues, ["can_confront"]=selectedIssue } };
+                view.SetConfrontControls(issues, selectedIssue ? 0 : -1, false, selectedIssue, "對質",
+                    index => NativeItemPanels.panel=Inspection(true), () => NativeItemPanels.panel=null);
+                return view;
+            }
+            NativeItemPanels.panel=Inspection(false);
+            reply=new JObject();
+            Expect(ActAtCounter(Request("read"),reply)=="observed" && !(bool)reply["view"]["controls"]["confront"]["enabled"] &&
+                (string)reply["view"]["inspection"]["issues"][0]["label"]=="防伪标问题", "read visible issues before selecting a confrontation");
+            var issue=Request("choose",reply["panel_token"]);
+            issue["control"]="issue"; issue["value"]="cigarette_seal_issue";
+            reply=new JObject();
+            Expect(ActAtCounter(issue,reply)=="applied" && (bool)reply["after"]["controls"]["confront"]["enabled"] &&
+                (bool)reply["after"]["inspection"]["issues"][0]["selected"], "issue selection enables confront and returns inspection delta");
+            var confront=Request("choose",reply["after"]["panel_token"]);
+            confront["control"]="confront";
+            Expect(ActAtCounter(confront,new JObject())=="unexpected_value","confront button does not take a value");
+            confront.Remove("value");
+            reply=new JObject();
+            Expect(ActAtCounter(confront,reply)=="applied" && (string)reply["after"]["status"]=="panel_closed" &&
+                reply["confront"]["stage"]!=null && reply["confront"]["next_tool"]!=null, "hand off to dialogue or a new quote after confrontation");
+
+            var book = new PaperUI { Id="brewing_expansion:be_brewing_manual" };
+            foreach (var name in new[] { "凡間單釀", "凡間雙穗" }) book.Data.pages.Add(new PaperUI.PageData { name=name });
+            ItemPanelView BookPanel()
+            {
+                if (!book.IsVisible) return null;
+                var view = new ItemPanelView { Key="paper_book:"+book.Id, Identity="manual/21" };
+                PaperBooks.AddPageControl(view,book);
+                view.Text.Add(book.Data.pages[book.CurrentPage].name);
+                return view;
+            }
+            NativeItemPanels.livePanel=BookPanel;
+            reply=new JObject();
+            Expect(ActAtCounter(Request("read"),reply)=="observed" && (string)reply["view"]["text"][0]=="凡間單釀","read the visible PaperUI page");
+            var flip=Request("choose",reply["panel_token"]); flip["control"]="page";
+            reply=new JObject();
+            Expect(ActAtCounter(flip,reply)=="applied" && (string)reply["after"]["text_changes"]["0"]=="凡間雙穗","flip the PaperUI book and return visible page text");
+            Expect(ActAtCounter(Request("close",reply["after"]["panel_token"]),new JObject())=="closed" && !book.IsVisible,"close the observed PaperUI book");
+            NativeItemPanels.livePanel=null;
 
             var scanner=new ItemPanelView {Key="chemical_scanner",Identity="scanner/1"};
             var finisher=new ItemPanelView {Key="chemical_finisher",Identity="finisher/1"};

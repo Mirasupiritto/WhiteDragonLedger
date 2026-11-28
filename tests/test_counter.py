@@ -92,6 +92,17 @@ class CounterFlow(unittest.TestCase):
         exchange.return_value = {"status": "unchanged"}
         self.assertEqual(counter.command(self.folder, "item_panel", self.generation, 2, mode="read"), exchange.return_value)
 
+    @patch("counter.exchange")
+    @patch("counter.context")
+    def test_idle_open_counter_allows_archive_open_read_and_close(self, context, exchange):
+        context.return_value = dict(self.view, phase="OPEN", visit=None, stage="idle", waiting=1,
+                                    archive_protocol=1, workstation_protocol=1)
+        for action, args in [("inspect_archive", {"open_if_closed": True}), ("inspect_window", {"owner_id": 21}),
+                             ("close_archive", {"window_token": "current"})]:
+            with self.subTest(action=action):
+                self.assertEqual(counter.command(self.folder, action, self.generation, 2, **args), exchange.return_value)
+        self.assertEqual(exchange.call_count, 3)
+
     def test_finished_heat_shown_once_in_counter_receipts(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

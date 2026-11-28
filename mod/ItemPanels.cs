@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 
 namespace WhiteDragon.Ledger
@@ -12,12 +13,36 @@ namespace WhiteDragon.Ledger
         public readonly JArray Text = new JArray();
         public readonly Dictionary<string, Func<JToken,string>> Actions = new Dictionary<string, Func<JToken,string>>();
         // Structured reading of the scanned item (chemical scanner only), taken from the item itself.
-        public JObject Scan;
+        public JObject Scan, Inspection;
+
+        internal void SetConfrontControls(JArray issues, int selected, bool locked, bool canSubmit,
+            string caption, Action<int> select, Action submit)
+        {
+            Controls["issue"] = new JObject { ["type"]="choice", ["enabled"]=!locked && issues.Count > 0,
+                ["value"]=selected, ["choices"]=new JArray(issues.Select(row => row["label"])),
+                ["issue_ids"]=new JArray(issues.Select(row => row["id"])) };
+            if (!locked && issues.Count > 0) Actions["issue"] = value => {
+                var match = issues.FirstOrDefault(row => value?.Type == JTokenType.Integer
+                    ? (long)value == (int)row["index"]
+                    : value?.Type == JTokenType.String && (string.Equals((string)value, (string)row["id"], StringComparison.OrdinalIgnoreCase)
+                        || string.Equals((string)value, (string)row["label"], StringComparison.OrdinalIgnoreCase)));
+                if (match == null) return "invalid_choice";
+                select((int)match["index"]);
+                return "applied";
+            };
+            Controls["confront"] = new JObject { ["type"]="button", ["label"]=caption, ["enabled"]=canSubmit };
+            if (canSubmit) Actions["confront"] = value => {
+                if (value != null && value.Type != JTokenType.Null) return "unexpected_value";
+                submit();
+                return "applied";
+            };
+        }
 
         public JObject Data()
         {
             var data = new JObject { ["panel"]=Key, ["can_close"]=Close!=null, ["can_focus"]=Focus!=null, ["text"]=Text.DeepClone(), ["controls"]=Controls.DeepClone() };
             if (Scan != null) data["scan"] = Scan.DeepClone();
+            if (Inspection != null) data["inspection"] = Inspection.DeepClone();
             return data;
         }
     }
@@ -69,6 +94,8 @@ namespace WhiteDragon.Ledger
                 foreach (var field in lastItemPanel.Controls.Properties())
                     if (panel.Controls[field.Name]==null) changes[field.Name]=JValue.CreateNull();
                 if (changes.HasValues) receipt["controls"]=changes;
+                if (!JToken.DeepEquals(lastItemPanel.Inspection,panel.Inspection))
+                    receipt["inspection"]=panel.Inspection?.DeepClone() ?? JValue.CreateNull();
                 if (!JToken.DeepEquals(lastItemPanel.Scan,panel.Scan)) receipt["scan"]=panel.Scan?.DeepClone() ?? JValue.CreateNull();
             }
             lastItemPanel=panel;
@@ -111,6 +138,17 @@ namespace WhiteDragon.Ledger
             string prior=itemPanelToken;
             itemPanelToken=Guid.NewGuid().ToString("N");
             receipt["control"]=key;
+            if (panel.Key == "inspection" && key == "confront")
+            {
+                ObserveVisit();
+                string stage = CounterStage();
+                var handoff = new JObject { ["visit"]=visitId, ["stage"]=stage,
+                    ["next_tool"]=stage == "advance_required" ? "advance_dialogue" :
+                        stage == "ready" ? "request_supplier_quote" : "get_trade_context" };
+                string line = CurrentAppraisalDialogueLine(null);
+                if (!string.IsNullOrWhiteSpace(line)) handoff["line"] = line;
+                receipt["confront"] = handoff;
+            }
             var next=NativeItemPanels.Current();
             if (next?.DelegateTo=="select_panel") next=NativeItemPanels.Current(panel.Key);
             var nextReceipt=new JObject();

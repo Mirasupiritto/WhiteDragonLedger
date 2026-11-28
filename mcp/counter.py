@@ -147,14 +147,10 @@ def _check_water_panel(view, args, _rev):
     return None
 
 
-def _check_archive(action):
-    def _inner(view, args, _rev):
-        if view.get("archive_protocol") != 1:
-            return {"status": "reload_updated_mod"}
-        if (action == "close_archive" or args.get("open_if_closed")) and view["phase"] == "OPEN":
-            return {"status": "shop_open"}
-        return None
-    return _inner
+def _check_archive(view, _args, _rev):
+    if view.get("archive_protocol") != 1:
+        return {"status": "reload_updated_mod"}
+    return None
 
 
 def _check_sleep(view, args, _rev):
@@ -239,8 +235,8 @@ ACTION_SPECS: dict[str, ActionSpec] = {
     "open_shop": ActionSpec(requires_open=False, check=_check_open_shop),
     "water_use": ActionSpec(requires_open=False, protocol="water_use_protocol"),
     "water_panel": ActionSpec(requires_open=False, check=_check_water_panel),
-    "inspect_archive": ActionSpec(requires_open=False, check=_check_archive("inspect_archive")),
-    "close_archive": ActionSpec(requires_open=False, check=_check_archive("close_archive")),
+    "inspect_archive": ActionSpec(requires_open=False, check=_check_archive),
+    "close_archive": ActionSpec(requires_open=False, check=_check_archive),
     "inspect_window": ActionSpec(requires_open=False, protocol="workstation_protocol"),
     "transfer_slot": ActionSpec(requires_open=False, check=_check_workstation_slot),
     "transfer_slots": ActionSpec(requires_open=False, check=_check_transfer_slots),

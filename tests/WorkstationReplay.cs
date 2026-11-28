@@ -197,6 +197,15 @@ namespace WhiteDragon.Ledger {
             Expect(WorkstationAction(request,receipt)=="archive_unavailable","fixture must be accessible");
             shop.docInvWindow.visible=true;
             Expect(WorkstationAction(request,receipt)=="window_closed","read does not open filing box");
+            var previousPhase = phase;
+            phase = "OPEN";
+            var store = PlayerStore.Instance;
+            var oldClient = store.currentClientInstance;
+            store.currentClientInstance = null;
+            ObserveVisit();
+            int oldWaiting = store.waiting;
+            store.waiting = 1;
+            int waiting = store.GetClientInQueueCount();
             request["open_if_closed"]=true;
             Expect(WorkstationAction(request,receipt)=="observed","open real fixture");
             request=new JObject { ["action"]="transfer_slot", ["owner_id"]=receipt["owner_id"],
@@ -214,6 +223,11 @@ namespace WhiteDragon.Ledger {
                 (int)receipt["window_delta"]["controls_updated"][0]["items_removed"][0]==LocalId(paper),"same document returned");
             request=new JObject { ["action"]="close_archive", ["window_token"]=receipt["window_token"] };
             Expect(WorkstationAction(request,new JObject())=="window_closed" && !box.contentWindow.visible,"close filing box");
+            Expect(phase=="OPEN" && visitId==null && store.GetClientInQueueCount()==waiting, "filing during business preserves the idle counter and queue");
+            store.waiting=oldWaiting;
+            phase=previousPhase;
+            store.currentClientInstance=oldClient;
+            ObserveVisit();
         }
     }
 }

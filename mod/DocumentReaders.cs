@@ -6,6 +6,29 @@ using UnityEngine;
 
 namespace WhiteDragon.Ledger
 {
+    internal static class PaperBooks
+    {
+        internal static IEnumerable<PaperUI> Visible()
+        {
+            return UnityEngine.Object.FindObjectsOfType<PaperUIPanel>(false).Select(p => p.owner)
+                .Concat(PaperBookRegistry.All.Select(entry => entry.open))
+                .Where(p => p != null && p.IsVisible && p.Root != null).Distinct();
+        }
+
+        internal static void AddPageControl(ItemPanelView view, PaperUI paper)
+        {
+            view.Close = paper.Close;
+            view.Controls["page"] = new JObject { ["type"]="choice", ["enabled"]=paper.PageCount > 0,
+                ["value"]=paper.CurrentPage, ["choices"]=new JArray(paper.Data.pages.Select(p => p.name)) };
+            if (paper.PageCount > 0) view.Actions["page"] = value => {
+                if (value?.Type != JTokenType.Integer || (long)value < 0 || (long)value >= paper.PageCount)
+                    return "invalid_choice";
+                paper.FlipTo((int)value);
+                return "applied";
+            };
+        }
+    }
+
     public sealed partial class InventoryObserver
     {
         // Indices passed to MultiPageUIManager.OpenUI by the original item factories.
@@ -117,7 +140,7 @@ namespace WhiteDragon.Ledger
                     pages.Add(Page(page.gameObject, pages.Count + 1));
                 return PagedDocument(item, pages, "multi_page_reader");
             }
-            if (bookId != null) return ReadStoreBookData(bookId) ?? MissingBookText(item, bookId);
+            if (bookId != null && ReadStoreBookData(bookId) is JObject nativeBook) return nativeBook;
             if (item.IsTag("PERMIT_ITEM_TAG"))
             {
                 var types = new JArray();
@@ -125,9 +148,62 @@ namespace WhiteDragon.Ledger
                 for (int i = 1; i <= count; i++) types.Add(item.GetTagReadonly("PERMIT_ITEM_TAG" + i).GetString());
                 return new JObject { ["source"]="permit", ["level"]=item.GetTagReadonly("PERMIT_ITEM_LEVEL").GetInt(), ["types"]=types };
             }
+            if (IsBookOrGuide(item) && item.MayActivateSlotItem() && item.CanActivateSlotItem() &&
+                ReadPaperBook(item, bookId) is JObject paperBook) return paperBook;
+            if (bookId != null) return MissingBookText(item, bookId);
             if (item.GetGameItemType().Contains("DOCUMENT") || IsBookOrGuide(item)) return ReadItemText(item);
             reason = "no_content_window";
             return null;
+        }
+
+        private static JObject ReadPaperBook(GameItem item, string bookId)
+        {
+            var before = new HashSet<PaperUI>(PaperBooks.Visible());
+            var registered = PaperBookRegistry.All.Where(entry => before.Contains(entry.open));
+            var paper = registered.FirstOrDefault(entry => entry.registeredItemId == item.identifier)?.open ??
+                before.FirstOrDefault(p => p.Id == item.identifier || (bookId != null && p.Id == bookId));
+            if (paper == null)
+            {
+                // A registry book may have a mod-qualified UI id and no registered inventory item.
+                var matches = registered.Where(entry => entry.bookId == item.identifier ||
+                    (bookId != null && entry.bookId == bookId)).Select(entry => entry.open).Distinct().Take(2).ToArray();
+                if (matches.Length > 1) return null;
+                paper = matches.FirstOrDefault();
+            }
+            bool temporary = paper == null;
+            if (temporary)
+            {
+                item.ActivateSlotItem();
+                paper = PaperBooks.Visible().FirstOrDefault(p => !before.Contains(p));
+                if (paper == null) return null;
+            }
+            int initialPage = paper.CurrentPage;
+            try
+            {
+                var pages = new JArray();
+                for (int i = 0; i < paper.PageCount; i++)
+                {
+                    paper.FlipTo(i);
+                    // Read the visible page body, excluding the book's persistent navigation chrome.
+                    var lines = new JArray();
+                    foreach (Transform child in paper.Content)
+                        if (child.gameObject.activeInHierarchy && child.name == "page_" + i)
+                            ReadPageLines(child.gameObject, lines);
+                    var page = new JObject { ["page"]=i+1, ["name"]=paper.Data.pages[i].name };
+                    if (lines.Count > 0) page["lines"] = lines;
+                    else page["reason"] = "image_only_guide";
+                    pages.Add(page);
+                }
+                var document = PagedDocument(item, pages, "paper_ui");
+                document["paper_id"] = paper.Id;
+                document["mod_id"] = paper.ModId;
+                return document;
+            }
+            finally
+            {
+                if (temporary) paper.Close();
+                else paper.FlipTo(initialPage);
+            }
         }
 
         private static JObject TaggedPaper(GameItem item, string title, string body, string signature = null)
