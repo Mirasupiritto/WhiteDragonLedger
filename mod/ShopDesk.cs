@@ -11,6 +11,23 @@ namespace WhiteDragon.Ledger
         private StoreClientInstance visit;
         private StoreClient merchant;
         private string visitId;
+        private JObject visitCustomerAlert;
+        private int? lastCustomerAlertWindow;
+        private float customerAlertPollAfter;
+
+        private bool CustomerAlertsEnabled => visitId != null && InventorySorting.ItemDetailsCompatEnabled && FindItemDetailsMod() != null;
+
+        private JObject ObserveCustomerAlert()
+        {
+            if (!CustomerAlertsEnabled) return visitCustomerAlert = null;
+            if (visitCustomerAlert != null) return visitCustomerAlert;
+            var alert = NativeItemPanels.CustomerAlert(merchant.displayName, out int windowId);
+            if (alert == null || windowId == lastCustomerAlertWindow) return null;
+            lastCustomerAlertWindow = windowId;
+            alert["visit"] = visitId;
+            return visitCustomerAlert = alert;
+        }
+
         private JArray lots = new JArray(), night = new JArray();
         private readonly Dictionary<int,JObject> unsold = new Dictionary<int,JObject>();
         private readonly HashSet<GameItem> purifiers = new HashSet<GameItem>();
@@ -36,6 +53,8 @@ namespace WhiteDragon.Ledger
             merchant = visit.GetClientBlueprint();
             if (merchant == null) return;
             visitId = Guid.NewGuid().ToString("N");
+            // Item Details polls the current customer every half second of scaled game time.
+            customerAlertPollAfter = Time.time + 0.6f;
             merchant.onItemSold += BoughtFromMerchant;
             merchant.onItemBought += SoldToMerchant;
         }
@@ -52,6 +71,7 @@ namespace WhiteDragon.Ledger
             visit = null;
             merchant = null;
             visitId = null;
+            visitCustomerAlert = null;
             observedVariety = false;
             barterBook = null;
             barterSource = null;

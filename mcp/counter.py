@@ -166,6 +166,9 @@ def _check_dismiss(view, args, revision):
         return {"status": "reload_updated_mod"}
     if view.get("visit") != args["visit"] or not view.get("visit"):
         return visit_mismatch_status(view.get("visit"), view.get("customer"))
+    if view.get("customer_alert") and not args.get("force"):
+        # Unity verifies the visit and returns the alert even if dialogue also blocks dismissal.
+        return None
     if view["revision"] >= revision and not view["reception"]["can_dismiss"]:
         reception = view["reception"]
         if (args.get("interrupt") and reception.get("reason") == "dialogue_in_progress"
@@ -357,6 +360,11 @@ def wait_opening(folder, generation, visit, timeout=20):
         if view["visit"] != visit:
             return with_attempts(visit_mismatch_status(view.get("visit"), view.get("customer")))
         stage = view["stage"]
+        if view.get("customer_alert"):
+            return with_attempts(strip_protocols(view))
+        if view.get("customer_alert_pending") and time.monotonic() < deadline:
+            time.sleep(0.1)
+            continue
         tablet_pending = (
             stage == "not_selling"
             and (view.get("demand") or {}).get("status") == "panel_closed"

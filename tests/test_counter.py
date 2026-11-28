@@ -103,6 +103,16 @@ class CounterFlow(unittest.TestCase):
                 self.assertEqual(counter.command(self.folder, action, self.generation, 2, **args), exchange.return_value)
         self.assertEqual(exchange.call_count, 3)
 
+    @patch("counter.command")
+    @patch("counter.context")
+    def test_alert_returns_current_dialogue_without_auto_advance(self, context, command):
+        alert = {"source": "item_details", "visit": self.visit, "title": "改造体顾客"}
+        context.return_value = dict(self.view, stage="advance_required", customer_alert=alert)
+        result = counter.wait_opening(self.folder, self.generation, self.visit)
+        self.assertEqual(result["customer_alert"], alert)
+        self.assertEqual(result["stage"], "advance_required")
+        command.assert_not_called()
+
     def test_finished_heat_shown_once_in_counter_receipts(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

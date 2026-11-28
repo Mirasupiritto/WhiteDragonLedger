@@ -196,8 +196,24 @@ namespace WhiteDragon.Ledger
             bool interrupt = (bool?)request["interrupt"] == true;
             bool force = (bool?)request["force"] == true;
             bool visitedKnown = (bool?)request["visited_known"] == true;
-            if (interrupt && !force && ProtectedVisitorReason(store, merchant, visitedKnown) is string protectedReason)
+            var alert = force ? null : ObserveCustomerAlert();
+            if (!force && alert == null && CustomerAlertsEnabled && Time.time < customerAlertPollAfter)
             {
+                receipt["visit"] = visitId;
+                receipt["reason"] = "customer_alert_pending";
+                receipt["next_tool"] = "get_trade_context";
+                return "dismiss_unavailable";
+            }
+            string protectedReason = alert != null ? "item_details_customer_alert" :
+                interrupt && !force ? ProtectedVisitorReason(store, merchant, visitedKnown) : null;
+            if (protectedReason != null)
+            {
+                if (alert != null)
+                {
+                    receipt["customer_alert"] = alert.DeepClone();
+                    receipt["lines"] = openingLines.DeepClone();
+                    receipt["next_tool"] = "get_trade_context";
+                }
                 receipt["reason"] = protectedReason;
                 receipt["visit"] = visitId;
                 if (merchant != null) receipt["customer"] = merchant.displayName;

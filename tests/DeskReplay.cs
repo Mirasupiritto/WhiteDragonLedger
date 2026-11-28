@@ -5,7 +5,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 
 namespace UnityEngine {
-    public static class Time { public static float realtimeSinceStartup = 1, timeScale = 1; }
+    public static class Time { public static float time = 1, realtimeSinceStartup = 1, timeScale = 1; }
     public static class Debug { public static void LogWarning(string message) { Console.WriteLine(message); } public static void LogException(Exception e) { throw e; } }
     public class Object {
         public static T FindObjectOfType<T>() where T:class { if (typeof(T)==typeof(WhiteDragon.Ledger.StoreDoor)) return new WhiteDragon.Ledger.StoreDoor() as T; if (typeof(T)==typeof(WhiteDragon.Ledger.StoreBedroll)) return new WhiteDragon.Ledger.StoreBedroll() as T; return typeof(T)==typeof(WhiteDragon.Ledger.StoreBell)?new WhiteDragon.Ledger.StoreBell() as T:null; }

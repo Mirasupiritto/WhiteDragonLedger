@@ -184,6 +184,36 @@ namespace WhiteDragon.Ledger
             store.currentClientInstance = new StoreClientInstance { client = new StoreClient { identifier = "scavGeneral", displayName = "拾荒者" } };
             store.isClientArrived = true;
             ObserveVisit();
+            InventorySorting.Configure("replay");
+            ModHelper.sortConfig.detailsEntry.Value = true;
+            var detailMod = new LoadedMod { IsEnabled=true, Manifest=new ModManifest { ID="item_details" } };
+            ModLoader.Mods.Add(detailMod);
+            var dismissAlert = new JObject { ["action"]="dismiss", ["generation"]=generation, ["revision"]=sequence,
+                ["visit"]=visitId, ["expires_ms"]=long.MaxValue };
+            var pending = new JObject();
+            Expect(ActAtCounter(dismissAlert, pending)=="dismiss_unavailable" && (string)pending["reason"]=="customer_alert_pending",
+                "allow the native alert ticker a first observation before dismissing");
+            NativeItemPanels.replayAlertWindow=41;
+            NativeItemPanels.replayAlert=new JObject { ["title"]="改造体顾客", ["lines"]=new JArray("拾荒者") };
+            Expect((string)CounterView()["customer_alert"]["visit"]==visitId,"visible customer alert belongs to this visit");
+            NativeItemPanels.replayAlert=null;
+            var warned = new JObject();
+            Expect(ActAtCounter(dismissAlert,warned)=="protected_visitor" && (string)warned["customer_alert"]["title"]=="改造体顾客",
+                "a closed alert still protects ordinary dismissal");
+            dismissAlert["interrupt"]=true;
+            Expect(ActAtCounter(dismissAlert,new JObject())=="protected_visitor","fast skip cannot discard the alert");
+            dismissAlert["force"]=true;
+            Expect(ActAtCounter(dismissAlert,new JObject())=="dismissed","explicit same-visit confirmation releases protection");
+            store.currentClientInstance = new StoreClientInstance { client = new StoreClient { identifier="scavGeneral", displayName="拾荒者" } };
+            store.isClientArrived=true;
+            ObserveVisit();
+            NativeItemPanels.replayAlert=new JObject { ["title"]="改造体顾客" };
+            Expect(CounterView()["customer_alert"]==null,"previous window cannot identify a new visitor with the same name");
+            ModHelper.sortConfig.detailsEntry.Value=false;
+            NativeItemPanels.replayAlertWindow++;
+            Expect(CounterView()["customer_alert"]==null,"disabled compatibility omits third-party alerts");
+            NativeItemPanels.replayAlert=null;
+            ModLoader.Mods.Remove(detailMod);
             var x4Normal = new JObject();
             Expect(ActAtCounter(new JObject {
                 ["action"] = "dismiss", ["generation"] = generation, ["revision"] = sequence,
