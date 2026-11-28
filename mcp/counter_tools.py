@@ -155,10 +155,7 @@ def register(server, folder, database, *, section_cache=None):
         Large (>5 item) supplier offers return a summary unless verbose=True."""
         result = admit_customer(generation, revision, waiting, timeout, skip_current=skip_current, force=force)
         if isinstance(result, dict) and result.get("status") in {"called", "already_present"}:
-            raw = shopdesk.published(folder)
-            if isinstance(raw, dict) and raw.get("status") == "observed":
-                dc = raw.get("counter") or {}
-                db_mod.record_visited_client(database, raw.get("slot"), dc.get("customer_id"), dc.get("visit"), raw.get("day"), raw.get("generation"))
+            db_mod.record_desk_visit(database, shopdesk.published(folder))
         return _present(result, verbose=verbose)
 
     def admit_customer(generation, revision, waiting, timeout, skip_current=None, force=False):
