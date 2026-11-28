@@ -83,9 +83,13 @@ def ensure_schema(db):
     db.execute("CREATE TABLE IF NOT EXISTS trash_items (slot INTEGER,id INTEGER,name TEXT,kind TEXT,quantity INTEGER,PRIMARY KEY(slot,id))")
     db.execute("""CREATE TABLE IF NOT EXISTS notified_heat(
         generation TEXT, run_id TEXT, PRIMARY KEY(generation, run_id))""")
+    visit_columns = {row[1] for row in db.execute("PRAGMA table_info(visited_clients)")}
+    if visit_columns and "generation" not in visit_columns:
+        # These rows have no load identity. Preserve them without attributing them to a new game.
+        db.execute("ALTER TABLE visited_clients RENAME TO visited_clients_unscoped")
     db.execute("""CREATE TABLE IF NOT EXISTS visited_clients(
-        slot INTEGER NOT NULL, identifier TEXT NOT NULL, first_visit TEXT NOT NULL, first_day INTEGER NOT NULL,
-        PRIMARY KEY(slot, identifier))""")
+        slot INTEGER NOT NULL, generation TEXT NOT NULL, identifier TEXT NOT NULL,
+        first_visit TEXT NOT NULL, first_day INTEGER NOT NULL, PRIMARY KEY(slot, generation, identifier))""")
 
 
 @contextmanager
@@ -111,36 +115,25 @@ def transaction(database):
             _INITIALIZED_DBS.add(resolved)
 
 
-def record_visited_client(database, slot, identifier, visit, day):
-    if database is None or slot is None or not identifier or not visit:
+def record_visited_client(database, slot, identifier, visit, day, generation):
+    if database is None or slot is None or not generation or not identifier or not visit or day is None:
         return
-    day_val = int(day or 0)
     with transaction(database) as db:
-        row = db.execute(
-            "SELECT first_visit, first_day FROM visited_clients WHERE slot=? AND identifier=?",
-            (int(slot), identifier),
-        ).fetchone()
-        if row is None:
-            db.execute(
-                "INSERT INTO visited_clients(slot, identifier, first_visit, first_day) VALUES(?,?,?,?)",
-                (int(slot), identifier, visit, day_val),
-            )
-        elif day_val < row["first_day"]:
-            db.execute(
-                "UPDATE visited_clients SET first_visit=?, first_day=? WHERE slot=? AND identifier=?",
-                (visit, day_val, int(slot), identifier),
-            )
+        db.execute("""INSERT INTO visited_clients(slot, generation, identifier, first_visit, first_day)
+                      VALUES(?,?,?,?,?)
+                      ON CONFLICT(slot, generation, identifier) DO UPDATE
+                      SET first_visit=excluded.first_visit, first_day=excluded.first_day
+                      WHERE excluded.first_day < visited_clients.first_day""",
+                   (int(slot), generation, identifier, visit, int(day)))
 
 
-def is_visited_client_known(database, slot, identifier, visit, day) -> bool:
-    if database is None or slot is None or not identifier or not visit:
+def is_visited_client_known(database, slot, identifier, visit, day, generation) -> bool:
+    if database is None or slot is None or not generation or not identifier or not visit or day is None:
         return False
-    day_val = int(day or 0)
     with transaction(database) as db:
         row = db.execute(
-            "SELECT first_visit, first_day FROM visited_clients WHERE slot=? AND identifier=?",
-            (int(slot), identifier),
+            "SELECT first_visit, first_day FROM visited_clients WHERE slot=? AND generation=? AND identifier=?",
+            (int(slot), generation, identifier),
         ).fetchone()
-    if row is None:
-        return False
-    return row["first_day"] < day_val or (row["first_day"] == day_val and row["first_visit"] != visit)
+    # Within a load, a different active visit means the earlier visit has ended.
+    return row is not None and (row["first_day"] < day or (row["first_day"] == day and row["first_visit"] != visit))

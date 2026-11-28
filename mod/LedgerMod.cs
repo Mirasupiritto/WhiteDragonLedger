@@ -89,7 +89,6 @@ namespace WhiteDragon.Ledger
             waterPlan = null;
             NativeItemPanels.Reset();
             lastItemPanel = null;
-            seenNamedVisitors.Clear();
             itemPanelToken = null;
             previousItemMenu = null;
             itemMenuToken = null;
@@ -99,6 +98,7 @@ namespace WhiteDragon.Ledger
             trashVersion = trashDay = sleepSubmittedDay = 0;
             trashDirty = true;
             DisconnectVisit();
+            seenNamedVisitors.Clear();
             received.Clear();
             payments.Clear();
             purifierStock = null;
