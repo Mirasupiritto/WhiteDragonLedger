@@ -16,6 +16,7 @@ import pawnshop_tools
 import scene
 import scene_server
 import stock_query
+import trade_tools
 
 
 EXPECTED_TOOL_NAMES = {
@@ -71,6 +72,23 @@ class M3StructureTests(unittest.IsolatedAsyncioTestCase):
             for tool in listed:
                 self.assertTrue(tool.description, f"Missing description for {tool.name}")
                 self.assertIsInstance(tool.parameters, dict)
+
+    def test_trade_descriptions_expand_large_offer_only_when_requested(self):
+        root = Path(".")
+        server = scene_server.SceneServer(root)
+        trade_tools.register(server, root, root / "ledger.sqlite", appraisal_assist=False)
+        get_context = server._tool_manager.get_tool("get_trade_context").fn
+        rows = [{"id": n, "name": "貨品", "price": n} for n in range(1, 7)]
+        raw = dict(status="observed", slot=13, generation="a" * 32, revision=2, phase="OPEN",
+                   counter=dict(stage="ready", visit="v", offer=dict(items=rows)))
+        with patch("shopdesk.published", return_value=raw), patch("trade_tools.record_desk_visit"), \
+                patch("counter.command", return_value={"status": "observed", "descriptions": {"6": "商品簡介"}}) as command:
+            self.assertTrue(get_context()["offer"]["summary_only"])
+            command.assert_not_called()
+            detailed = get_context(include_descriptions=True)["offer"]["items"]
+            self.assertEqual(detailed[-1]["description"], "商品簡介")
+            self.assertNotIn("description", detailed[0])
+            self.assertNotIn("description", rows[-1])
 
     def test_home_optional_mod_status_outside_home(self):
         for flags, expected in (

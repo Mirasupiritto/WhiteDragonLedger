@@ -116,6 +116,15 @@ namespace WhiteDragon.Ledger
             Expect(depleted["estimated_value"] != null && depleted["liters_remaining"] == null &&
                 depleted["empty"] == null && depleted["purity"] == null && depleted["counterfeit"] == null,
                 "AD omit inapplicable night offer fields");
+            empty.shortDescription = "能源電池";
+            var detailRequest = JourneyRequest("night_shop");
+            detailRequest["view_token"] = receipt["view_token"];
+            detailRequest["include_descriptions"] = true;
+            var detailReceipt = new JObject();
+            Expect(ActOnJourney(detailRequest,detailReceipt) == "observed" &&
+                (string)detailReceipt["view"]["offers"].Single(r => (int)r["item_id"] == empty.uniqueId)["description"] == "能源電池" &&
+                depleted["description"] == null && JToken.DeepEquals(receipt["view_token"], detailReceipt["view_token"]),
+                "night shop optional descriptions preserve buy token and default view");
             var stamp = new GameItem { identifier = "stamp" };
             stamp.waterTags.Add("FOOD_STAMP_TAG");
             stamp.waterLabel = new ItemFeature { label = new ItemCondition { identifier = "counterfeitStamp" } };

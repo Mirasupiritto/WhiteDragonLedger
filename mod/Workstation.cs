@@ -358,6 +358,8 @@ namespace WhiteDragon.Ledger
         {
             string control = (string)request["control"];
             if (prior == null || prior.Token != (string)request["window_token"] ||
+                (action == "press_control" && request["quantity"] != null && owner.identifier == "heating_plate" &&
+                    !JToken.DeepEquals(prior.View["heating"]?["target_c"], read.View["heating"]?["target_c"])) ||
                 prior.Window != window || !JToken.DeepEquals(prior.View["location"],location) ||
                 !JToken.DeepEquals(prior.View["recipe_id"],read.View["recipe_id"]) || !DecisionControls(prior).SequenceEqual(DecisionControls(read), JToken.EqualityComparer) ||
                 !read.Controls.TryGetValue(control, out var element) || !prior.Controls.TryGetValue(control, out var old) ||
@@ -462,8 +464,12 @@ namespace WhiteDragon.Ledger
                 if (!(element is MachineryButton button) || (bool?)row["enabled"] != true ||
                     button.text != (string)request["label"]) return "button_unavailable";
                 receipt["label"] = button.text;
-                status = request["quantity"]!=null ? ProduceBatch(owner,button,(int)request["quantity"],receipt) :
-                    button.Select() ? "pressed" : "button_rejected";
+                if (request["quantity"] == null)
+                    status = button.Select() ? "pressed" : "button_rejected";
+                else if (owner.identifier == "heating_plate" && (string)row["role"] == "target")
+                    status = PressTemperatureBatch(owner, button, (int)request["quantity"], receipt);
+                else
+                    status = ProduceBatch(owner, button, (int)request["quantity"], receipt);
             }
             return null;
         }

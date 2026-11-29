@@ -7,6 +7,33 @@ namespace WhiteDragon.Ledger
 {
     public sealed partial class InventoryObserver
     {
+        private static string PressTemperatureBatch(GameItem plate, MachineryButton button, int quantity, JObject receipt)
+        {
+            int step;
+            if (button.text == LocHelper.GetLocalizedMechanic("mech_heating_plate_btn_plus")) step = 5;
+            else if (button.text == LocHelper.GetLocalizedMechanic("mech_heating_plate_btn_minus")) step = -5;
+            else return "batch_unavailable";
+            if (quantity < 1 || quantity > 64 || MachineBlender.GetUpgradeCount(plate) < 2) return "batch_unavailable";
+
+            var window = plate.contentWindow;
+            int target = plate.GetTagReadonly("CURRENT_TARGET_TEMP").GetInt();
+            int pressed = 0;
+            receipt["requested"] = quantity;
+            while (pressed < quantity)
+            {
+                int next = Math.Max(26, Math.Min(160, target + step));
+                if (next == target) { receipt["reason"] = "temperature_limit"; break; }
+                if (plate.contentWindow != window || !window.IsVisible() || window.isLocked || button.isDisabled || !button.Select())
+                { receipt["reason"] = "button_unavailable"; break; }
+                target = plate.GetTagReadonly("CURRENT_TARGET_TEMP").GetInt();
+                if (target != next) { receipt["reason"] = "target_unconfirmed"; break; }
+                pressed++;
+            }
+            receipt["pressed"] = pressed;
+            receipt["target_c"] = target;
+            return pressed == quantity ? "pressed" : "batch_incomplete";
+        }
+
         private sealed class HeatRun
         {
             public GameItem Plate, Bottle;

@@ -531,6 +531,16 @@ namespace WhiteDragon.Ledger {
             ReplayPanelDemand();
             buy["offer_token"]=CounterView()["offer_token"];
             Expect(buy["offer_token"].Type==JTokenType.String,"offer after conversation end");
+            product.shortDescription = "  商品簡介  ";
+            var details = (JObject)buy.DeepClone();
+            details["action"] = "offer_descriptions";
+            details["item_ids"] = new JArray(((JArray)CounterView()["offer"]["items"]).Select(r => (int)r["id"]));
+            var descriptionReceipt = new JObject();
+            Expect(ActAtCounter(details,descriptionReceipt) == "observed" &&
+                (string)descriptionReceipt["descriptions"][LocalId(product).ToString()] == "商品簡介" &&
+                (string)CounterView()["offer_token"] == (string)buy["offer_token"], "read descriptions without changing quote");
+            details["item_ids"] = new JArray();
+            Expect(ActAtCounter(details,new JObject()) == "offer_changed", "old product list cannot receive new descriptions");
             int cash=PlayerStore.Instance.playerCash;
             Expect(ActAtCounter(buy,outcome)=="over_limit" && !product.owned && cash==PlayerStore.Instance.playerCash,"purchase cap");
             buy["max_total"]=9;

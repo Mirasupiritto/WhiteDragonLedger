@@ -45,7 +45,12 @@ namespace WhiteDragon.Ledger
             if (unavailable != null) return unavailable;
 
             if (action == "read")
-                return ReadJourney(view, request, receipt);
+            {
+                string status = ReadJourney(view, request, receipt);
+                if (tool != "night_shop" || (bool?)request["include_descriptions"] != true) return status;
+                receipt["view"] = DescribeNightOffers(view);
+                return "observed";
+            }
             if (journeyToken == null || (string)request["view_token"] != journeyToken || !JToken.DeepEquals(view, journeyView))
             {
                 if (tool == "home") { journeyToken = null; homeQuoteToken = null; }

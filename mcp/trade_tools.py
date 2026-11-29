@@ -311,10 +311,10 @@ def register(server, folder, database, *, appraisal_assist: bool | None = None):
         return tracker.report(since, full)
 
     @server.tool()
-    def get_trade_context(verbose: bool = False) -> dict:
+    def get_trade_context(verbose: bool = False, include_descriptions: bool = False) -> dict:
         """Read the customer, budget, tablet requirements, quote, offered water, wanted name matches, story consequences, forced_choice warnings, counter_request (from dialogue lines and owned table items), and any page awaiting a choice.
         During stage=speaking, retains the last observed demand/barter with stale_during_speech=True until speech settles.
-        Supplier offers with >5 items return a category/count/total summary unless verbose=True."""
+        Supplier offers with >5 items return a category/count/total summary unless verbose=True. Set include_descriptions=True for itemized offers with native short descriptions where available."""
         raw = shopdesk.published(folder)
         ctx = counter.with_barter(folder, context(raw))
         if ctx.get("status") == "observed" and ctx.get("stage") == "choice_required" and "dialog_choices" in ctx and not ctx["dialog_choices"]:
@@ -322,8 +322,19 @@ def register(server, folder, database, *, appraisal_assist: bool | None = None):
             raw = shopdesk.published(folder)
         record_desk_visit(database, raw)
         ctx = counter.with_barter(folder, context(raw))
+        offer = ctx.get("offer") or {}
+        if include_descriptions and offer.get("items"):
+            details = counter.command(folder, "offer_descriptions", ctx["generation"], ctx["revision"],
+                                      visit=ctx["visit"], offer_token=ctx.get("offer_token"),
+                                      item_ids=[row["id"] for row in offer["items"]], read_id=uuid4().hex)
+            if details.get("status") != "observed":
+                return details
+            descriptions = details["descriptions"]
+            rows = [{**row, "description": descriptions[str(row["id"])]} if str(row["id"]) in descriptions else row
+                    for row in offer["items"]]
+            ctx = {**ctx, "offer": {**offer, "items": rows}}
         return present_counter(ctx, folder=folder, database=database,
-                               summarize_offer=summarize_offer, verbose=verbose)
+                               summarize_offer=summarize_offer, verbose=verbose or include_descriptions)
 
     @server.tool()
     def wait_for_shop_event(event: Literal["goods_offered","next_customer_available","opening_finished"],

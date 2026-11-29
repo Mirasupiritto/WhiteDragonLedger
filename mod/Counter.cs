@@ -367,6 +367,7 @@ namespace WhiteDragon.Ledger
             if (action == "dismiss")
                 receipt["revision_rechecked"] = recheckDismiss;
             if (visitId == null || (string)request["visit"] != visitId) return VisitMismatchStatus(receipt);
+            if (action == "offer_descriptions") return ReadOfferDescriptions(request, receipt);
             if (action == "pay_info") return PayInformationReceipt(request, receipt);
             if (action == "dismiss") return DismissCustomer(request, receipt);
             if (action=="request_quote") return RequestSupplierQuote(request,receipt);

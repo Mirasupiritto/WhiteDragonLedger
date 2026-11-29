@@ -133,7 +133,8 @@ def register(server, folder):
     def press_machine_button(owner_id: int, control: str, label: str, window_token: str,
                              generation: str, revision: int, tab_index: int | None=None, quantity: int | None=None) -> dict:
         """For a tabs control pass its zero-based tab_index and exact page caption as label. Press one visible enabled machinery button by observed label and token. May consume supplies or start production.
-        For the chemical finisher output only, quantity (1..64) reports produced, purity, grade, and a stop reason. Selecting a recipe in the chemical_finisher panel exposes recipe_id on each button. Returns changed controls."""
+        For upgraded heating plate +/- buttons, quantity (1..64) reports pressed and final target_c; stops at the native limit.
+        For chemical finisher output, quantity (1..64) reports produced, purity, grade, and a stop reason. Selecting a recipe in the chemical_finisher panel exposes recipe_id on each button. Returns changed controls."""
         return counter.command(folder, "press_control", generation, revision, owner_id=owner_id, control=control,
                                window_token=window_token, label=label, **({"tab_index":tab_index} if tab_index is not None else {}),
                                **({"quantity":quantity} if quantity is not None else {}))

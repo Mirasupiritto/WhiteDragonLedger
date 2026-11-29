@@ -109,6 +109,35 @@ namespace WhiteDragon.Ledger
             var statusRes = new JObject();
             Expect(ActAtCounter(statusReq, statusRes) == "observed" && (string)statusRes["heat"]["status"] == "finished" && heatRun == null,
                 "X7 status finishes expired heat run immediately");
+            plate.associatedId = 2;
+            targetTag.associatedId = 40;
+            var inspect = new JObject { ["action"]="inspect_window", ["owner_id"]=LocalId(plate) };
+            var windowRead = new JObject();
+            Expect(WorkstationAction(inspect,windowRead) == "observed", "inspect upgraded plate before batch");
+            var press = new JObject { ["action"]="press_control", ["owner_id"]=LocalId(plate),
+                ["control"]="content/1/body", ["label"]=minus.text, ["window_token"]=windowRead["window_token"], ["quantity"]=2 };
+            var batch = new JObject();
+            Expect(WorkstationAction(press,batch) == "pressed" && (int)batch["pressed"] == 2 &&
+                (int)batch["target_c"] == 30, "batch presses native temperature control twice");
+            press["window_token"] = batch["window_token"];
+            batch = new JObject();
+            Expect(WorkstationAction(press,batch) == "batch_incomplete" && (int)batch["pressed"] == 1 &&
+                (int)batch["target_c"] == 26 && (string)batch["reason"] == "temperature_limit", "temperature batch stops at native minimum");
+            var plus = new MachineryButton {text=LocHelper.GetLocalizedMechanic("mech_heating_plate_btn_plus")};
+            plus.onPress=()=>targetTag.associatedId=Math.Min(160,targetTag.associatedId+5);
+            row.Panels[1].content = plus;
+            targetTag.associatedId = 149;
+            windowRead = new JObject();
+            WorkstationAction(inspect,windowRead);
+            press["label"] = plus.text;
+            press["window_token"] = windowRead["window_token"];
+            targetTag.associatedId = 154;
+            batch = new JObject();
+            Expect(WorkstationAction(press,batch) == "window_changed" && plus.presses == 0, "recheck target after manual temperature change");
+            press["window_token"] = batch["window_token"];
+            batch = new JObject();
+            Expect(WorkstationAction(press,batch) == "pressed" && (int)batch["pressed"] == 2 &&
+                (int)batch["target_c"] == 160, "plus batch reaches clamped maximum");
             plate.To(null); MachineHelper.chemistrySlots=null; lastHeat=null;
         }
     }
