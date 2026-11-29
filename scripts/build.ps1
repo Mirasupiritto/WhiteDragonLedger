@@ -38,6 +38,7 @@ if ($TestDesk) {
     $testSources += @("mod/Report.cs","tests/ReportReplay.cs") | ForEach-Object { Join-Path $root $_ }
     $testSources += @("mod/Health.cs","tests/HealthReplay.cs") | ForEach-Object { Join-Path $root $_ }
     $testSources += @("mod/Appraisal.cs","tests/AppraisalReplay.cs") | ForEach-Object { Join-Path $root $_ }
+    $testSources += @("mod/HomeRoute.cs","mod/HomePage.cs","mod/HomeMeal.cs","mod/HomeTransfer.cs","tests/HomeReplay.cs") | ForEach-Object { Join-Path $root $_ }
     $testSources += $versionSource
     & dotnet $compiler /nologo /nostdlib+ /target:exe "/out:$exe" $testRefs $testSources
     if ($LASTEXITCODE) { throw 'Desk replay compilation failed' }

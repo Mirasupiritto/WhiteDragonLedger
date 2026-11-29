@@ -23,7 +23,7 @@ EXPECTED_TOOL_NAMES = {
     "get_scene", "get_travel_options", "wait_for_scene",
     # journey
     "scratch_card", "feedback_box", "starting_difficulty", "starting_perks",
-    "get_specializations", "choose_specialization", "shop_activity", "travel_menu", "explore", "night_shop",
+    "get_specializations", "choose_specialization", "shop_activity", "travel_menu", "explore", "night_shop", "home",
     # chem_workflow
     "chem_finish",
     # trade_tools
@@ -71,6 +71,15 @@ class M3StructureTests(unittest.IsolatedAsyncioTestCase):
             for tool in listed:
                 self.assertTrue(tool.description, f"Missing description for {tool.name}")
                 self.assertIsInstance(tool.parameters, dict)
+
+    def test_home_optional_mod_status_outside_home(self):
+        for flags, expected in (
+            ({"ai_emporium_loaded": False}, "mod_not_loaded"),
+            ({"ai_emporium_loaded": True, "ai_emporium_home_compat": False}, "compat_disabled"),
+        ):
+            with patch("journey.read_scene", return_value={"status": "ready", "location": "pawnshop", **flags}):
+                result = journey.command(Path("."), "home", "read", "", 0, "")
+            self.assertEqual(result["status"], expected)
 
     def test_flow_and_present_counter_and_search_text(self):
         gen = "a" * 32

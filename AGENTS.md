@@ -90,6 +90,14 @@
 - 傑克遜和四十七釀酒商店可用 `night_shop()` 查貨，買整疊時帶回執的 `session`、`revision`、`view_token`、`item_id` 和 `price`。若上秤後報價或庫存改變，核對 `offer_changed` 的新報價再買。成交後看 `cash_paid`、`cash_after` 和 `actual_area`。
 - 抵達後用 `explore` 讀傷勢、左右手、背包與地面空間，左右手各能放一件自有物品，尺寸不限。腰包另有原生容器嵌套限制；遇到 `bag_rejects_kind`，可改放空手。用回執提供的物品 ID、槽位與 token 搬貨或搜尋。遇 `can_scavenge=false` 查 `scavenge_blocked_reason` 和 `notification`。返店前先處理地面物；決定放棄時用 `mode="return", abandon_ground=True`。返店後查帳及傷勢，再安排當晚。
 
+### AI 商棧的住處（選配）
+
+- 啟用「AI 商棧住處相容」並載入「AI 商棧：可能是熟客」。未載入時 `home()` 回 `mod_not_loaded`，設定關閉時回 `compat_disabled`。
+- 在 `travel_menu` 選可用的 `ai_emporium_deepseek_home` 可直接前往住處。從夜店返程則先讀 `explore`，結清議價或待確認交易，再用 `mode="return"`。若回 `route_choice`，用回執憑證呼叫 `explore(mode="route", target="home")`；也可選 `store` 或 `cancel`。在 `get_scene` 確認住處地點後呼叫 `home()`。
+- `home()` 讀取目前方向、可到達地點、房內互動位置和當頁台詞。從 `actions` 取用顯示的 `mode` 及 `id`（傳給 `target`），並帶同頁的 `session`、`revision`、`view_token`。操作後重讀；`ending_choice` 標示結局選項頁，`leave` 可能先開離家對話。
+- 桌餐透過用餐選項攝入；打包帶回店的家常菜、便當用 `item_menu` 的 `activate`。回執的 `meal` 分開列桌餐、打包餐的當日紀錄，以及今日和次日的熱飯勁。打開住處收納架後，在 `home().view.storage` 取視窗及格子編號。用 `inspect_item_window` 讀 `home:` 視窗；`move_items` 的來源和目的地都用當頁格子編號，物品用格內的 ID，`generation` 填當次 `session`，並帶 `revision` 與 `view_token`。
+- 從家中的建設按鈕選住房升級，讀 `housing` 的報價、進度及說明。房契與房貸依當頁台詞回報。遇到 `preview` 操作，先讀 `preview`，同意後以相同 `target` 和新 `view_token` 呼叫 `confirm`；若遊戲接著顯示正式付款頁，以新頁報價再確認。
+
 ## 人脈、聲望與服務
 
 - 電話到貨時，從 `shop_update.arrivals` 核對本次物品編號和聯絡人。`contraband_outside_bay` 是到貨當下暗格外的自有違禁品件數。

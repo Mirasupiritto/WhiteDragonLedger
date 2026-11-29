@@ -112,6 +112,13 @@ namespace WhiteDragon.Ledger
             if (ModuleRemoval(item,id) is JObject removal) options["removal"]=removal;
             var view = new JObject { ["item_id"]=id, ["location"]=location, ["generation"]=generation,
                 ["revision"]=sequence, ["phase"]=phase, ["visit"]=visitId, ["options"]=options };
+            if (HomeRoute.Enabled && HomeMeal.IsMeal(item.identifier))
+            {
+                receipt["meal"] = HomeMeal.Read();
+                view["meal"] = receipt["meal"].DeepClone();
+                if ((bool)receipt["meal"]["packed_eaten_today"])
+                    receipt["reason_text"] = HomeUI.Localized("meal.status.eaten_today");
+            }
             string token = (string)request["menu_token"];
             bool seen = token != null && token == itemMenuToken;
             bool same = JToken.DeepEquals(view,previousItemMenu);
@@ -220,7 +227,11 @@ namespace WhiteDragon.Ledger
             string panelsBefore=NativeItemPanels.ActiveKey();
             switch (verb)
             {
-                case "activate": item.ActivateSlotItem(); break;
+                case "activate":
+                    bool meal = HomeRoute.Enabled && HomeMeal.IsMeal(item.identifier);
+                    item.ActivateSlotItem();
+                    if (meal) receipt["meal"] = HomeMeal.Read();
+                    break;
                 case "configure": item.ConfigureSlotItem(); break;
                 case "toggle": item.ToggleSlotItem(); break;
                 case "pin": ItemPinHelper.TogglePinned(item); receipt["pinned"]=ItemPinHelper.IsPinned(item); break;

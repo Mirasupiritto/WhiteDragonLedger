@@ -55,13 +55,14 @@ namespace WhiteDragon.Ledger
 
         private bool publishedAppraisalAssist;
         private bool publishedItemDetailsCompat;
+        private bool publishedHomeCompat;
 
         private void SyncAssistConfigToScene()
         {
             if (sceneStatus == null) return;
             bool curAssist = InventorySorting.AppraisalAssistEnabled;
             bool curDetails = InventorySorting.ItemDetailsCompatEnabled;
-            if (curAssist != publishedAppraisalAssist || curDetails != publishedItemDetailsCompat)
+            if (curAssist != publishedAppraisalAssist || curDetails != publishedItemDetailsCompat || publishedHomeCompat != InventorySorting.HomeCompatEnabled)
                 PublishScene(sceneStatus);
         }
 
@@ -70,6 +71,7 @@ namespace WhiteDragon.Ledger
             journeyToken = null;
             sceneStatus = status;
             publishedAppraisalAssist = InventorySorting.AppraisalAssistEnabled;
+            publishedHomeCompat = InventorySorting.HomeCompatEnabled;
             publishedItemDetailsCompat = InventorySorting.ItemDetailsCompatEnabled;
             if (status != Picker)
             {
@@ -79,6 +81,7 @@ namespace WhiteDragon.Ledger
             var receipt = new JObject {
                 ["dll_commit"]=LedgerBuild.Commit, ["item_details_mod"] = ItemDetailsModStatus(),
                 ["appraisal_assist_config"] = publishedAppraisalAssist,
+                ["ai_emporium_loaded"] = HomeRoute.Loaded, ["ai_emporium_home_compat"] = publishedHomeCompat,
                 ["item_details_compat_config"] = publishedItemDetailsCompat,
                 ["scratch_card_protocol"] = 2, ["feedback_protocol"] = 1, ["journey_protocol"] = 1, ["session"] = sceneSession, ["revision"] = ++sceneRevision, ["status"] = status,
                 ["location"] = currentLocation, ["title"] = currentTitle,

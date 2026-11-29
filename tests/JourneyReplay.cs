@@ -11,7 +11,7 @@ namespace WhiteDragon.Ledger
         public bool isAfterhoursIntroduced=true;
         public bool IsClientPresent() => currentClientInstance!=null;
     }
-    public partial class AfterhourLocation { public bool IsAvailable() => true; public bool ShowsStoreCounters => Id == "dr_jackson"; }
+    public partial class AfterhourLocation { public string GetLeaveWarning() => null; public bool IsAvailable() => true; public bool ShowsStoreCounters => Id == "dr_jackson"; }
     public partial class NegociationUIManager
     {
         public void BuyMultipleItem(List<GameItem> items)
@@ -31,7 +31,8 @@ namespace WhiteDragon.Ledger
         public void OnGoOutsideConfirm(){packing=false;}
         public void CloseUI(){TransitUI.IsOpen=false;}
         public int returnNowCalls;
-        public void Return(){IsInTransit=true;}
+        public Action onReturn;
+        public void Return(){if (onReturn != null) onReturn(); else IsInTransit=true;}
         public void ReturnNow(){returnNowCalls++; IsInTransit=true;}
         public int attempts;
         public void ScavengeButtonClick(){attempts++;}
@@ -201,6 +202,7 @@ namespace WhiteDragon.Ledger
             var offer = Item(9810, "smuggler_bay", 288);
             offer.owned = false;
             offer.To(shop.frontInvinvElement);
+            ReplayHomeRoute();
             r=JourneyRequest("night_shop");
             Expect(ActOnJourney(r,receipt) == "observed" && ((JArray)receipt["view"]["offers"]).Any(row =>
                 (int)row["item_id"] == offer.GetUniqueID() && (int)row["price"] == 288 && !(bool)row["can_afford"]),

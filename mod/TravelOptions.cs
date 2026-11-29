@@ -32,6 +32,7 @@ namespace WhiteDragon.Ledger
                 frame.travelButton.onClick.Invoke();
                 receipt["destination"] = id;
                 receipt["destination_title"] = title;
+                if (id == HomeRoute.Location && HomeRoute.Enabled) receipt["after_arrival"] = "home";
                 return "departure_requested";
             }
             var button = action == "next" ? frame.nextButton : action == "previous" ? frame.prevButton : null;

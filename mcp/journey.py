@@ -6,7 +6,7 @@ from command_transport import deterministic_id, is_hex32, read_command_receipt, 
 from scene import read_scene, tool_region
 
 ACTION_REGIONS = {"scratch_card": "pawnshop", "shop_activity": "pawnshop", "travel_menu": "destination_selection", "explore": "afterhours", "night_shop": "afterhours"}
-ACTION_REGIONS.update(choose_specialization="new_game", starting_perks="new_game_perks",
+ACTION_REGIONS.update(home="afterhours", choose_specialization="new_game", starting_perks="new_game_perks",
                       starting_difficulty="new_game_difficulty")
 REGIONS = {**ACTION_REGIONS, "feedback_box": "pawnshop", "get_specializations": "new_game", "get_travel_options": "destination_selection"}
 
@@ -14,6 +14,11 @@ REGIONS = {**ACTION_REGIONS, "feedback_box": "pawnshop", "get_specializations": 
 def command(folder, tool, mode, session, revision, view_token, **args):
     scene = read_scene(folder)
     reading = mode == "read"
+    if reading and tool == "home":
+        if scene.get("ai_emporium_loaded") is False:
+            return {"status": "mod_not_loaded"}
+        if scene.get("ai_emporium_home_compat") is False:
+            return {"status": "compat_disabled"}
     if reading:
         if tool_region(scene) != REGIONS[tool]:
             return {**scene, "tool_status": "unavailable_in_scene"}
@@ -142,6 +147,13 @@ def register(server, folder):
         return command(folder, "travel_menu", mode, session, revision, view_token, location_id=location_id)
 
     @server.tool()
+    def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm"] = "read", target: str = "",
+             session: str = "", revision: int = 0, view_token: str = "") -> dict:
+        """Read the optional AI Emporium home. Use a visible action ID with its mode and current token,
+        then read again after the UI settles. For an action marked preview, inspect its displayed terms and confirm the same target with the preview token. Leave may open a story choice."""
+        return command(folder, "home", mode, session, revision, view_token, target=target)
+
+    @server.tool()
     def night_shop(mode: Literal["read", "buy"] = "read", item_id: int | None = None, price: int | None = None,
                    session: str = "", revision: int = 0, view_token: str = "") -> dict:
         """Read night counter stock or buy one listed stack at its displayed price. Buy with the latest session,
@@ -151,11 +163,11 @@ def register(server, folder):
         return command(folder, "night_shop", mode, session, revision, view_token, item_id=item_id, price=price)
 
     @server.tool()
-    def explore(mode: Literal["read", "move", "open_bag", "close_bag", "scavenge", "return"] = "read",
+    def explore(mode: Literal["read", "move", "open_bag", "close_bag", "scavenge", "return", "route"] = "read",
                 session: str = "", revision: int = 0, view_token: str = "", item_id: int = 0,
                 source: str = "", target: str = "", abandon_ground: bool = False) -> dict:
         """Read visible night inventory, pockets, bag slots (each item includes size/slot/rotatable; view.capacities covers left/right/bag/ground), injury status and scavenging conditions (including scavenge_blocked_reason and native notification).
         Move one observed item by its scene-local game ID and slot keys (hands accept one owned item of any size; bag_rejects_kind identifies a container rule, and no_space includes item_size and target_capacity when full). Use the returned view.slots and view_token for the next action.
-        Collect the ground before returning, or pass abandon_ground=True with mode='return' to discard remaining ground items."""
+        Collect the ground before returning, or pass abandon_ground=True with mode='return' to discard remaining ground items. For an open home_route menu use mode='route' with its displayed target."""
         return command(folder, "explore", mode, session, revision, view_token, item_id=item_id, source=source,
                        target=target, abandon_ground=abandon_ground)

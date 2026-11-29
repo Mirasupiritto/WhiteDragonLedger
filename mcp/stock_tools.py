@@ -102,12 +102,18 @@ def register(server, folder, database, *, section_cache=None, item_details_compa
 
     @server.tool()
     def move_items(item_ids: list[int], source: str,
-                   destination: str, generation: str, revision: int, visit: str | None = None) -> dict:
-        """Move owned stock between visible inventory, showcase, smuggler bays ("bay:<owner_id>"), hidden (morning/closed or open without customer, poster pulled), and trash (destination="trash", or source="trash"->inventory; rejects IMPORTANT_TAG and hazardous waste), including while open, stage owned goods onto the trade table (back) with visit (including dialogue choice_required/counter_request stages), or collect owned front/back items to inventory.
+                   destination: str, generation: str, revision: int, visit: str | None = None, view_token: str = "") -> dict:
+        """At home use visible home: grid IDs, session as generation, and the current home view_token. Move owned stock between visible inventory, showcase, smuggler bays ("bay:<owner_id>"), hidden (morning/closed or open without customer, poster pulled), and trash (destination="trash", or source="trash"->inventory; rejects IMPORTANT_TAG and hazardous waste), including while open, stage owned goods onto the trade table (back) with visit (including dialogue choice_required/counter_request stages), or collect owned front/back items to inventory.
         Valid source areas: "inventory", "showcase", "front", "back", "hidden", "trash", or "bay:<owner_id>". Valid destination areas: "inventory", "showcase", "back", "hidden", "trash", or "bay:<owner_id>".
         Pass the current visit during any arrived customer visit without an active order (including ready, barter, seller-only or dialogue), or omit it at an empty counter (destination="back" always requires visit). Pass the generation and
         starting revision from query_inventory. Automatically retries stale_observation up to 2 times with the latest revision (DLL still returns source_changed if the item moved). When space is insufficient, returns no_space or showcase_full with item_size and target_capacity and skips that item into skipped_ids. For ask_player_to_sort, ask the player to run the named external_sorter.
         Trash transfers confirm the destination after placement, including merged stacks. Stops at the first unconfirmed or rejected item. The original arguments recover completed lines and can continue pending lines."""
+        if source.startswith("home:") or destination.startswith("home:"):
+            import journey
+            if not item_ids or len(set(item_ids)) != len(item_ids):
+                raise ValueError("Expected distinct home item IDs")
+            return journey.command(folder, "home", "move_storage", generation, revision, view_token,
+                                   source=source, target=destination, item_ids=item_ids)
         return submit_batch(folder, item_ids, source, destination, generation, revision, visit=visit)
 
     @server.tool()

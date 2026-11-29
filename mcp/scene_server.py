@@ -253,7 +253,10 @@ class SceneServer(FastMCP):
             if name in self.ledger_tools:
                 return await self._invoke_tool(name, arguments)
             return {**scene, "tool_status": "game_over"}
-        if name in ACTION_REGIONS:
+        args = arguments or {}
+        home_storage = (name == "inspect_item_window" and str(args.get("owner_id", "")).startswith("home:") or
+                        name == "move_items" and any(str(args.get(k, "")).startswith("home:") for k in ("source", "destination")))
+        if home_storage or name in ACTION_REGIONS:
             # A departure can finish before the client receives its reply. The command
             # layer can recover an existing receipt across regions, then gates new work.
             return await self._invoke_tool(name, arguments)

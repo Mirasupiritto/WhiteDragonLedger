@@ -28,6 +28,7 @@ namespace WhiteDragon.Ledger
         private static readonly int[] PRICE_PERCENTS={13,27};
         private const int BLACKMAIL_PERCENT=19, THREATEN_PERCENT=22;
         private const float DISCOUNT_BUDGET_FACTOR=2f;
+        public bool IsOpen;
         public bool DiscountOffered=>false;
         public bool BuyingMarkupOffered=>false;
         private bool markupApplied;
