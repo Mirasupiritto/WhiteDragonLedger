@@ -138,6 +138,7 @@ namespace WhiteDragon.Ledger
         {
             var page = HomeUI.Read();
             if (!JToken.DeepEquals(page.View, journeyView)) return "view_changed";
+            if (action == "move_storage") return MoveHomeStorage(page, request, receipt);
             string result = page.Act(action, action == "leave" ? "leave" : (string)request["target"]);
             receipt["next_tool"] = MapUIManager.Instance.IsInTransit ? "wait_for_scene" : "home";
             return result;

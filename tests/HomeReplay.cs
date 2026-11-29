@@ -6,11 +6,15 @@ namespace WhiteDragon.Ledger
 {
     public static partial class ModHelper
     {
+        public static Dictionary<string,int> mealData = new Dictionary<string,int>();
+        public static int GetModDataInt(string mod, string key, int fallback) =>
+            mealData.TryGetValue(key, out var v) ? v : fallback;
         public static AfterhourLocation homeLocation;
         public static AfterhourLocation GetAfterhourLocation(string id) => homeLocation;
     }
     internal static class HomeUI
     {
+        internal static string MealLimitText() => "今日已用餐";
         internal static HomePage Read() => page;
         internal static HomePage page = new HomePage();
     }
@@ -80,6 +84,30 @@ namespace WhiteDragon.Ledger
                     clicked, "AC2 dispatch " + mode);
                 Expect(ActOnJourney(read, receipt) == "view_changed", "AC2 consumed token");
             }
+            Expect(!(bool)HomeMeal.Read()["table_eaten_today"], "AC3 before table meal");
+            ModHelper.mealData["ds1_build_home_meal_eaten_day"] = StoreStation.Instance.dayCounter;
+            ModHelper.mealData["ds1_meal_next_buff_day"] = StoreStation.Instance.dayCounter + 1;
+            Expect((bool)HomeMeal.Read()["table_eaten_today"] && (bool)HomeMeal.Read()["next_day_buff"] &&
+                !(bool)HomeMeal.Read()["packed_eaten_today"], "AC3 table serving records tomorrow separately from packed food");
+            ModHelper.mealData["ds1_meal_packed_day"] = StoreStation.Instance.dayCounter;
+            Expect((bool)HomeMeal.Read()["packed_eaten_today"], "AC3 second packed meal reports native daily limit");
+            var from = new GameGridInventory(4,4);
+            var to = new GameGridInventory(4,4);
+            HomeUI.page = new HomePage();
+            HomeUI.page.Grids.Add("home:1/grid", from);
+            HomeUI.page.Grids.Add("home:2/grid", to);
+            var stock = Item(9807, "test_stock", 5);
+            stock.To(from);
+            var move = JourneyRequest("home");
+            ActOnJourney(move, receipt);
+            move["action"] = "move_storage";
+            move["source"] = "home:1/grid";
+            move["target"] = "home:2/grid";
+            move["item_ids"] = new JArray(stock.GetUniqueID());
+            move["view_token"] = receipt["view_token"];
+            Expect(ActOnJourney(move, receipt) == "moved" && stock.parentInventory == to, "AC3 observed grid transfer");
+            stock.To(null);
+            ModHelper.mealData.Clear();
             map.Current = origin;
             CanObserveStore();
             NegociationUIManager.Instance.IsOpen = open;

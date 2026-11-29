@@ -71,11 +71,22 @@ def register(server, folder):
                                panel_token=panel_token, control=control, value=value, **({"panel":panel} if panel else {}))
 
     @server.tool()
-    def inspect_item_window(owner_id: int, generation: str, revision: int, open_if_closed: bool = False,
+    def inspect_item_window(owner_id: int | str, generation: str, revision: int, open_if_closed: bool = False,
                             since_token: str | None = None) -> dict:
         """Inspect an owned inventory/showcase item, or a directly held owned back-counter item after closing.
         Pass the local ID of the item itself as owner_id (never 0, the area or save_id). Pass open_if_closed=True to open and read during a visit, including a move-locked machine. An opening block includes reason and retry_when. Slot items include save_id for matching night loot.
         Read a document by its own ID, including inside an open archive. PaperUI books return currently generated pages and restore the original page or close a temporary reader. window.document contains original pages, text, structured terms, or a reason (image_only_guide for image pages). Other windows return visible slots, text and controls (single-item slots report accepts="one_item"; chem_finisher reports recipe_id and button actions configure/output; evaporator reports battery energy, container liquid summary, and distillate_capture status). Pass the last token as since_token for changes only."""
+        if isinstance(owner_id, str) and owner_id.startswith("home:"):
+            import journey
+            from scene import read_scene
+            scene = read_scene(folder)
+            if scene.get("session") != generation or scene.get("revision") != revision:
+                return {"status": "scene_changed"}
+            result = journey.command(folder, "home", "read", generation, revision, "")
+            if result.get("status") != "observed":
+                return result
+            window = result.pop("view").get("storage", {}).get(owner_id)
+            return {**result, "status": "observed" if window else "window_closed", "window": window}
         return counter.command(folder, "inspect_window", generation, revision, owner_id=owner_id,
                                open_if_closed=open_if_closed, since_token=since_token, read_id=uuid4().hex)
 
