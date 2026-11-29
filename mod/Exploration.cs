@@ -133,12 +133,19 @@ namespace WhiteDragon.Ledger
         {
             int cash = PlayerStore.Instance.playerCash;
             return new JObject { ["location"] = MapUIManager.Instance.Current.Id, ["cash"] = cash,
-                ["offers"] = new JArray(NightOffers().Select(i => new JObject {
-                    ["item_id"] = i.GetUniqueID(), ["name"] = i.GetDisplayName(true), ["kind"] = i.identifier,
-                    ["stock"] = i.unitCount, ["price"] = i.GetNegociatedValue(),
-                    ["can_afford"] = cash >= i.GetNegociatedValue(),
-                    ["price_source"] = i.parentInventory == EmporiumEntry.Instance.backInvinvElement ? "table_quote" : "before_weighing"
-                })) };
+                ["offers"] = new JArray(NightOffers().Select(item => NightOfferRow(item, cash))) };
+        }
+
+        private static JObject NightOfferRow(GameItem item, int cash)
+        {
+            long price = item.GetNegociatedValue();
+            var row = new JObject {
+                ["item_id"] = item.GetUniqueID(), ["name"] = item.GetDisplayName(true), ["kind"] = item.identifier,
+                ["stock"] = item.unitCount, ["price"] = price, ["can_afford"] = cash >= price,
+                ["price_source"] = item.parentInventory == EmporiumEntry.Instance.backInvinvElement ? "table_quote" : "before_weighing"
+            };
+            AddMerchandiseFields(item, row);
+            return row;
         }
 
         private static string BuyNightOffer(JObject request, JObject receipt)
