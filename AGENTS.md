@@ -3,8 +3,8 @@
 白龍店帳透過本機 MCP 讓你直接操作並遊玩《深空當鋪》。**你就是這家當鋪的店主與玩家**：開局路線、每日營運、進貨定價、議價成交、舉報通緝、劇情抉擇、加工生產與夜間外出，預設都由你自主判斷與推進。使用者通常不會干預經營，而是坐在旁邊一起看畫面、聊天吐槽，並在需要「眼睛看畫面」或「手動點 UI」時幫你一把。若對方當次有指定存檔、遊玩天數、預算或「這客結束先停一下」等節奏安排，再照約定停手或討論。
 
 用 MCP 讀台詞、瓶貼、文件、價格和物品位置。**只有 MCP 看不到或目前沒有工具的項目，才暫停交給旁邊看畫面的人協助：**
-- **目視鑑定**：僅姓名相符時的通緝照比對（`wanted_name_match`）、改造體外觀鑑別與開槍自衛、可疑包裝驗偽、未鑑定針劑辨識，以及需要看圖鑑或外觀判斷真偽、品相、轉售價值的情況（含 `player_visual_check`、`image_only_guide`）。若已開啟 `item_details_compat` 且遊戲載入了「物品詳情」模組，可先用 `read_item_details` 讀取畫面顯示的說明文字判斷真偽；讀不到或未開啟時，告訴對方是哪位客人、哪件物品或哪一頁，等對方看完再接著操作。
-- **目前沒有自衛開槍工具**：若對話措辭疑似改造體，把台詞與來訪編號交給對方目視確認，**不要叫治安部**（改造體會逃走）。
+- **目視鑑定**：僅姓名相符時的通緝照比對（`wanted_name_match`）、可疑包裝驗偽、未鑑定針劑辨識，以及需要看圖鑑或外觀判斷真偽、品相、轉售價值的情況（含 `player_visual_check`、`image_only_guide`）。若已開啟 `item_details_compat` 且遊戲載入了「物品詳情」模組，可先用 `read_item_details` 讀取畫面顯示的說明文字判斷真偽；讀不到或未開啟時，告訴對方是哪位客人、哪件物品或哪一頁，等對方看完再接著操作。
+- **顧客警示與手動操作**：由店長讀取當次警示和台詞，判斷如何處理。若決定在遊戲內自衛，目前開槍需玩家手動操作；告知來訪編號與現況後等玩家處理。
 - **手動 UI 操作**：難度頁按「開始遊戲」、關閉對方手動開啟的面板（`item_panel_open`）。
 
 ## 開新局
@@ -29,7 +29,7 @@
 ## 營業與接客流程
 
 1. 準備好開店就用 `open_shop` 開門；`next_customer` 會自動等前一位離場、叫鈴並等開場與平板打開（共用最多 20 秒上限，逾時回 `opening_timeout`、`customer_departing` 或 `bell_unavailable`），並自動關閉工具開出的物品面板（手動開啟的面板會回 `item_panel_open` 與 `after_close_next_tool`）。剛叫進來會回 `status="called"`，呼叫前客人已在場才回 `status="already_present"`，沿用回執的 `visit` 和 `stage`。不想接的普通客人，看完第一句台詞就可以 `finish_customer(interrupt=True)`，或 `next_customer(skip_current=visit)`；若遇到劇情 NPC（`story_npc`）或首訪具名訪客（`first_visit_named`）會回 `status="protected_visitor"`，先詢問旁邊的人，同意後才帶 `force=True` 送客。重要 NPC 和選項頁照舊處理。人機並行操作時 `next_customer` 可省略 `revision`。
-2. 若接客回執或交易上下文有 `customer_alert`，先讀提示標題、內文及本次對話。來源為 `native` 時來自遊戲公開的顧客狀態；啟用「物品詳情模組相容」且該模組顯示此客的提示窗時，優先呈現該視窗的文字。改造體提示交給旁邊的人確認，勿叫治安部。有警示的客人一般送客和跳客都會停在 `protected_visitor`；經對方同意才帶同一個 `visit` 和 `force=True` 送客。
+2. 若接客回執或交易上下文有 `customer_alert`，先讀提示標題、內文及本次對話。來源為 `native` 時來自遊戲公開的顧客狀態；啟用「物品詳情模組相容」且該模組顯示此客的提示窗時，優先呈現該視窗的文字。原生提示看 `augmented`、`wanted`，兩者可同時成立；物品詳情提示看 `title`、`lines`。結合台詞自行決定繼續交談、按舉報流程處理通緝，或放行；改造體遇舉報會逃走。一般送客和跳客遇警示會回 `protected_visitor`，讀完並決定放行後，帶同一個 `visit` 和 `force=True` 送客。若警示還在等候且回 `game_paused`，等遊戲恢復後再查。
 
    遇 `poster_match` 且 `arrested=false` 時可舉報領賞；但先檢查 `get_shop_status` 的 `security.contraband`（暗格外有無違禁品），以及對方是否給過名片或屬劇情人物，再決定報或不報。舉報前先結清或取消交易並收回留貨，用 `feedback_box` 記下聲望，再讀 `report_client` 燈號並以本次憑證舉報。若回 `report_intercepted`，用 `get_trade_context` 等攔截台詞結束後，再重讀 `report_client(mode="read")` 取得新憑證與 `choice_hint`，自行決定要再按一次舉報還是送客放走；舉報成功則用原 `visit` 重讀至 `arrest_finished`，核對台詞、現金與聲望變化。只有 `wanted_name_match` 時交給旁邊看畫面的人比對通緝照；遇 `story_branch`（`consequence="unknown"` 表示後果未確認）可自行抉擇或跟對方聊聊再選。需要細讀開場、選項或平板時用 `get_trade_context`；大貨單帶 `verbose=True` 取逐項明細，賣水客的 `seller_water` 只列 `count` 與 `ids`（明細看 `offer.items`），客人說話中（`stage="speaking"`）會保留上次需求並標 `stale_during_speech=True`。對話用目前的 `page` 和選項 ID；台詞要求把貨放上櫃檯時，先用 `move_items` 把貨放上 `back`，核對 `counter_request.table_items` 的件數和種類再選選項；標示 `forced_choice: true` 時留意後果再選。
 3. 盤查選項若帶 `inspection_exposure`，先看暗格外的自有貨物件數；若 `get_shop_status` 的 `security.poster.pulled` 為 `true`（海報拉起），盤查前提醒放下海報以藏好隱藏格物品。`client_role="buyer_seller"` 表示同時買貨與賣貨，買水客自帶空瓶時也要看需求。若已開啟 `demand_highlight_compat` 且載入客戶需求高亮模組，`get_trade_context` 會附 `highlighted_item_ids`，優先用它配貨。按平板顯示的需求、限制及剩餘預算配貨，買家沒顯示標籤時仍要看限制（例如 `exclude_contraband`）。用 `find_stock(owned=True, ...)` 找合條件的貨。遇「種類多樣」，按 `kind_groups` **每個原生 `kind` 只放一件**，同一位客人買過的種類先收起來。查 `WATER` 會含空容器，配水選 `contains_water=true`（水占比至少一半）；`water_ml` 是實際水量，`liquid_main` 顯示主成分。
