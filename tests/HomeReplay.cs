@@ -14,7 +14,7 @@ namespace WhiteDragon.Ledger
     }
     internal static class HomeUI
     {
-        internal static string MealLimitText() => "今日已用餐";
+        internal static string Localized(string key) => "今日已用餐";
         internal static HomePage Read() => page;
         internal static HomePage page = new HomePage();
     }
@@ -57,6 +57,15 @@ namespace WhiteDragon.Ledger
             bool pressed = false;
             var window = CustomUIManager.Instance.route = new ReplayHomeWindow { IsVisible = true };
             window.buttons["ds_return_home"] = new ReplayHomeElement();
+            window.IsVisible = false;
+            MapUIManager.Instance.onReturn = () => window.IsVisible = true;
+            request = JourneyRequest("explore");
+            ActOnJourney(request, receipt);
+            request["action"] = "return";
+            request["view_token"] = receipt["view_token"];
+            Expect(ActOnJourney(request, receipt) == "route_choice" && (bool)receipt["view"]["home_route"]["available"],
+                "AC1 native Return opens destination choice");
+            MapUIManager.Instance.onReturn = null;
             window.buttons["ds_return_home"].button.onClick = () => pressed = true;
             request = JourneyRequest("explore");
             ActOnJourney(request, receipt);
@@ -84,6 +93,25 @@ namespace WhiteDragon.Ledger
                     clicked, "AC2 dispatch " + mode);
                 Expect(ActOnJourney(read, receipt) == "view_changed", "AC2 consumed token");
             }
+            int payments = 0;
+            HomeUI.page = new HomePage();
+            HomeUI.page.Add("offer", "preview", "250", true, () => payments++);
+            var quote = JourneyRequest("home");
+            ActOnJourney(quote, receipt);
+            quote["action"] = "confirm";
+            quote["target"] = "offer";
+            quote["view_token"] = receipt["view_token"];
+            Expect(ActOnJourney(quote, receipt) == "preview_required" && payments == 0, "AC4 no direct confirmation");
+            quote["action"] = "read"; quote.Remove("view_token"); ActOnJourney(quote, receipt);
+            quote["action"] = "preview"; quote["view_token"] = receipt["view_token"];
+            Expect(ActOnJourney(quote, receipt) == "previewed" && payments == 0, "AC4 preview is read only");
+            quote["action"] = "confirm"; quote["view_token"] = receipt["view_token"];
+            HomeUI.page.View["title"] = "changed";
+            Expect(ActOnJourney(quote, receipt) == "view_changed" && payments == 0, "AC4 changed terms");
+            quote["action"] = "read"; quote.Remove("view_token"); ActOnJourney(quote, receipt);
+            quote["action"] = "preview"; quote["view_token"] = receipt["view_token"]; ActOnJourney(quote, receipt);
+            quote["action"] = "confirm"; quote["view_token"] = receipt["view_token"];
+            Expect(ActOnJourney(quote, receipt) == "action_submitted" && payments == 1, "AC4 confirm same offer once");
             Expect(!(bool)HomeMeal.Read()["table_eaten_today"], "AC3 before table meal");
             ModHelper.mealData["ds1_build_home_meal_eaten_day"] = StoreStation.Instance.dayCounter;
             ModHelper.mealData["ds1_meal_next_buff_day"] = StoreStation.Instance.dayCounter + 1;
@@ -113,6 +141,7 @@ namespace WhiteDragon.Ledger
             NegociationUIManager.Instance.IsOpen = open;
             ModLoader.Mods.Remove(mod);
             ModHelper.sortConfig.homeEntry.Value = false;
+            System.Console.WriteLine("AI Emporium home replay passed: optional mod, route, room actions, meal, storage and price confirmation.");
         }
     }
 }

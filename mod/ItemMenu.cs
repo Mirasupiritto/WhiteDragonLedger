@@ -117,7 +117,7 @@ namespace WhiteDragon.Ledger
                 receipt["meal"] = HomeMeal.Read();
                 view["meal"] = receipt["meal"].DeepClone();
                 if ((bool)receipt["meal"]["packed_eaten_today"])
-                    receipt["reason_text"] = HomeUI.MealLimitText();
+                    receipt["reason_text"] = HomeUI.Localized("meal.status.eaten_today");
             }
             string token = (string)request["menu_token"];
             bool seen = token != null && token == itemMenuToken;

@@ -11,7 +11,7 @@ namespace WhiteDragon.Ledger
         public bool isAfterhoursIntroduced=true;
         public bool IsClientPresent() => currentClientInstance!=null;
     }
-    public partial class AfterhourLocation { public bool IsAvailable() => true; public bool ShowsStoreCounters => Id == "dr_jackson"; }
+    public partial class AfterhourLocation { public string GetLeaveWarning() => null; public bool IsAvailable() => true; public bool ShowsStoreCounters => Id == "dr_jackson"; }
     public partial class NegociationUIManager
     {
         public void BuyMultipleItem(List<GameItem> items)
@@ -31,7 +31,8 @@ namespace WhiteDragon.Ledger
         public void OnGoOutsideConfirm(){packing=false;}
         public void CloseUI(){TransitUI.IsOpen=false;}
         public int returnNowCalls;
-        public void Return(){IsInTransit=true;}
+        public Action onReturn;
+        public void Return(){if (onReturn != null) onReturn(); else IsInTransit=true;}
         public void ReturnNow(){returnNowCalls++; IsInTransit=true;}
         public int attempts;
         public void ScavengeButtonClick(){attempts++;}

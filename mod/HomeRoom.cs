@@ -15,16 +15,22 @@ namespace WhiteDragon.Ledger
             ("desk","box",1570,310), ("desk","shelf",1610,580), ("bed","bed",1000,800),
             ("bed","mat",890,1000), ("kitchen","pot",615,666), ("kitchen","basin",920,680),
             ("kitchen","kitchen_bin",1600,800), ("entrance","door",380,600),
-            ("entrance","mainlamp",1015,550), ("entrance","dinner",1240,650)
+            ("entrance","slippers",708,822), ("entrance","contract",1410,650), ("entrance","mainlamp",1015,550), ("entrance","dinner",1240,650)
         };
         private static readonly string[] Rooms = { "desk", "bed", "kitchen", "entrance" };
 
         internal static void Read(HomePage page)
         {
             var canvas = RenderHandler.current?.windowUICanvas;
+            foreach (var id in new[] { "DeepSeekHomeBuild", "DeepSeekHomeNews", "DeepSeekHomeAnnexEntry", "AnnexBags", "AnnexReturn" })
+            {
+                var gateway = GameObject.Find(id)?.GetComponent<Button>();
+                if (NativeButton.Enabled(gateway))
+                    page.Add(id, "act", gateway.GetComponentInChildren<TMP_Text>()?.text, true, gateway.onClick.Invoke);
+            }
             var nav = canvas?.transform.Find("DeepSeekRoomNavigation");
             if (nav == null || !nav.gameObject.activeInHierarchy) return;
-            page.View["room_heading"] = nav.Find("RoomHeading")?.GetComponent<TMP_Text>()?.text;
+            page.View["room_heading"] = nav.Find("RoomHeading/Text")?.GetComponent<TMP_Text>()?.text;
             string room = null;
             foreach (string direction in new[] { "Left", "Right" })
             {
@@ -43,18 +49,26 @@ namespace WhiteDragon.Ledger
             var background = GameObject.Find("DeepSeekHomeStage")?.GetComponent<SpriteRenderer>();
             if (surface == null || !surface.gameObject.activeInHierarchy || background == null || Camera.main == null) return;
             var bounds = background.bounds;
+            var tooltip = surface.Find("ObjectName/Text")?.GetComponent<TMP_Text>();
+            if (tooltip != null && tooltip.isActiveAndEnabled && !string.IsNullOrWhiteSpace(tooltip.text))
+                AddPoint(page, surface, "hovered", tooltip.text, Input.mousePosition);
             foreach (var spot in Points.Where(p => p.room == room))
             {
                 var world = new Vector3(Mathf.Lerp(bounds.min.x, bounds.max.x, spot.x / 1920f),
                     Mathf.Lerp(bounds.max.y, bounds.min.y, spot.y / 1080f), bounds.center.z);
                 Vector2 screen = Camera.main.WorldToScreenPoint(world);
-                var pointer = new PointerEventData(EventSystem.current) { position = screen, button = PointerEventData.InputButton.Left };
-                var hits = new System.Collections.Generic.List<RaycastResult>();
-                EventSystem.current.RaycastAll(pointer, hits);
-                if (hits.Count == 0 || hits[0].gameObject != surface.gameObject) continue;
-                page.Add(spot.id, "act", spot.id, true, () =>
-                    ExecuteEvents.Execute(surface.gameObject, pointer, ExecuteEvents.pointerClickHandler));
+                AddPoint(page, surface, spot.id, spot.id, screen);
             }
+        }
+
+        private static void AddPoint(HomePage page, Transform surface, string id, string label, Vector2 screen)
+        {
+            var pointer = new PointerEventData(EventSystem.current) { position = screen, button = PointerEventData.InputButton.Left };
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer, hits);
+            if (hits.Count == 0 || hits[0].gameObject != surface.gameObject) return;
+            page.Add(id, "act", label, true, () =>
+                ExecuteEvents.Execute(surface.gameObject, pointer, ExecuteEvents.pointerClickHandler));
         }
     }
 }

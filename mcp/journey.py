@@ -14,6 +14,11 @@ REGIONS = {**ACTION_REGIONS, "feedback_box": "pawnshop", "get_specializations": 
 def command(folder, tool, mode, session, revision, view_token, **args):
     scene = read_scene(folder)
     reading = mode == "read"
+    if reading and tool == "home":
+        if scene.get("ai_emporium_loaded") is False:
+            return {"status": "mod_not_loaded"}
+        if scene.get("ai_emporium_home_compat") is False:
+            return {"status": "compat_disabled"}
     if reading:
         if tool_region(scene) != REGIONS[tool]:
             return {**scene, "tool_status": "unavailable_in_scene"}
@@ -142,10 +147,10 @@ def register(server, folder):
         return command(folder, "travel_menu", mode, session, revision, view_token, location_id=location_id)
 
     @server.tool()
-    def home(mode: Literal["read", "go", "act", "choose", "leave"] = "read", target: str = "",
+    def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm"] = "read", target: str = "",
              session: str = "", revision: int = 0, view_token: str = "") -> dict:
         """Read the optional AI Emporium home. Use a visible action ID with its mode and current token,
-        then read again after the UI settles. Leave may open a story choice."""
+        then read again after the UI settles. For an action marked preview, inspect its displayed terms and confirm the same target with the preview token. Leave may open a story choice."""
         return command(folder, "home", mode, session, revision, view_token, target=target)
 
     @server.tool()

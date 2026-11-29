@@ -72,6 +72,15 @@ class M3StructureTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(tool.description, f"Missing description for {tool.name}")
                 self.assertIsInstance(tool.parameters, dict)
 
+    def test_home_optional_mod_status_outside_home(self):
+        for flags, expected in (
+            ({"ai_emporium_loaded": False}, "mod_not_loaded"),
+            ({"ai_emporium_loaded": True, "ai_emporium_home_compat": False}, "compat_disabled"),
+        ):
+            with patch("journey.read_scene", return_value={"status": "ready", "location": "pawnshop", **flags}):
+                result = journey.command(Path("."), "home", "read", "", 0, "")
+            self.assertEqual(result["status"], expected)
+
     def test_flow_and_present_counter_and_search_text(self):
         gen = "a" * 32
         flow = Flow(Path("."), gen, 3)

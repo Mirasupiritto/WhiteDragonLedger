@@ -15,8 +15,9 @@ namespace WhiteDragon.Ledger
             var window = CustomUIManager.Instance?.GetWindow("ds_home_return_choice");
             bool open = window?.IsVisible == true;
             var tablet = NegociationUIManager.Instance;
-            bool pending = tablet?.IsOpen == true && (UnityEngine.Object.FindObjectOfType<NegotiationTabletFrame>()?.confirmRoot?.activeInHierarchy == true ||
-                BargainUIManager.Instance?.IsOpen == true || NegociationUIManager.IsTradeLocked());
+            var frame = tablet?.IsOpen == true ? tablet.uiObject.GetComponent<NegotiationTabletFrame>() : null;
+            bool pending = NegociationUIManager.IsTradeLocked() || BargainUIManager.Instance?.IsOpen == true ||
+                (tablet?.IsOpen == true && (frame == null || frame.confirmRoot?.activeInHierarchy == true));
             var location = ModHelper.GetAfterhourLocation(Location);
             bool eligible = location != null && location.IsAvailable() && MapUIManager.Instance.Current?.Id != Location;
             var view = new JObject { ["available"] = open && !pending, ["eligible"] = eligible, ["menu_open"] = open,
@@ -51,9 +52,10 @@ namespace WhiteDragon.Ledger
                 var confirm = GenericConfirmationUIManager.Instance;
                 if (confirm?.panel?.activeInHierarchy == true) return "confirmation_pending";
                 int count = EmporiumEntry.Instance.afterhourInventory.childItems.Count;
+                string warning = map.Current.GetLeaveWarning() ?? LocHelper.GetLocalizedMechanic("afterhour_items_lost_warning");
                 map.Return();
                 if (abandon && confirm?.panel?.activeInHierarchy == true &&
-                    confirm.confirmButtonTMP.text == LocHelper.GetLocalizedMechanic("afterhour_confirm_leave"))
+                    confirm.bodyTMP.text == warning && confirm.confirmButtonTMP.text == LocHelper.GetLocalizedMechanic("afterhour_confirm_leave"))
                 {
                     receipt["abandoned_ground_count"] = count;
                     confirm.ConfirmButtonPressed();

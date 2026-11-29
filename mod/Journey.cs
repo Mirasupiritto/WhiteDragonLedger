@@ -48,6 +48,7 @@ namespace WhiteDragon.Ledger
                 return ReadJourney(view, request, receipt);
             if (journeyToken == null || (string)request["view_token"] != journeyToken || !JToken.DeepEquals(view, journeyView))
             {
+                if (tool == "home") { journeyToken = null; homeQuoteToken = null; }
                 if (tool != "night_shop") return "view_changed";
                 return RefreshNightOffer(receipt, "offer_changed");
             }
@@ -127,19 +128,37 @@ namespace WhiteDragon.Ledger
         {
             // Each observation authorizes at most one action, even if the native UI changes asynchronously.
             if (journeyToken == null || !JToken.DeepEquals(view, journeyView)) journeyToken = Guid.NewGuid().ToString("N");
-            journeyView = view;
+            journeyView = (JObject)view.DeepClone();
             receipt["view_token"] = journeyToken;
             if ((string)request["view_token"] == journeyToken) return "unchanged";
             receipt["view"] = view.DeepClone();
             return "observed";
         }
 
+        private string homeQuoteTarget, homeQuoteToken;
+
         private string ActAtHome(string action, JObject request, JObject receipt)
         {
             var page = HomeUI.Read();
             if (!JToken.DeepEquals(page.View, journeyView)) return "view_changed";
+            string target = (string)request["target"];
+            if (action == "preview")
+            {
+                var quote = page.Quote(target);
+                if (quote == null) return "action_unavailable";
+                homeQuoteTarget = target;
+                homeQuoteToken = journeyToken = Guid.NewGuid().ToString("N");
+                receipt["view_token"] = journeyToken;
+                receipt["preview"] = quote;
+                return "previewed";
+            }
+            if (action == "confirm" && (homeQuoteTarget != target || homeQuoteToken != (string)request["view_token"]))
+                return "preview_required";
+            homeQuoteToken = homeQuoteTarget = null;
             if (action == "move_storage") return MoveHomeStorage(page, request, receipt);
             string result = page.Act(action, action == "leave" ? "leave" : (string)request["target"]);
+            var meal = HomeMeal.Read();
+            if (!JToken.DeepEquals(meal, page.View["meal"])) receipt["meal"] = meal;
             receipt["next_tool"] = MapUIManager.Instance.IsInTransit ? "wait_for_scene" : "home";
             return result;
         }

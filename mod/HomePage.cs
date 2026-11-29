@@ -17,9 +17,19 @@ namespace WhiteDragon.Ledger
             if (available) callbacks.Add(mode + "/" + id, callback);
         }
 
+        internal JObject Quote(string id)
+        {
+            if (!callbacks.ContainsKey("preview/" + id)) return null;
+            foreach (JObject row in (JArray)View["actions"])
+                if ((string)row["mode"] == "preview" && (string)row["id"] == id)
+                    return new JObject { ["target"] = id, ["label"] = row["label"], ["title"] = View["title"],
+                        ["housing"] = View["housing"], ["visible_terms"] = View["text"] };
+            return null;
+        }
+
         internal string Act(string mode, string id)
         {
-            if (!callbacks.TryGetValue(mode + "/" + id, out var callback)) return "action_unavailable";
+            if (mode == "preview" || !callbacks.TryGetValue((mode == "confirm" ? "preview" : mode) + "/" + id, out var callback)) return "action_unavailable";
             callback();
             return mode == "leave" ? "leave_requested" : "action_submitted";
         }

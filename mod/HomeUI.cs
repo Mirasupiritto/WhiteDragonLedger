@@ -8,13 +8,13 @@ namespace WhiteDragon.Ledger
 {
     internal static class HomeUI
     {
-        internal static string MealLimitText()
+        internal static string Localized(string key)
         {
             var mod = ModLoader.Mods.First(m => m.Manifest.ID == "ai.emporium");
             var locale = UnityEngine.Localization.Settings.LocalizationSettings.SelectedLocale?.Identifier.Code ?? "en";
             foreach (string code in new[] { locale, locale.Split('-')[0], "en" })
                 if (mod.Localization.TryGetValue(code, out var dict) &&
-                    dict.TryGetValue("meal.status.eaten_today", out var text)) return text;
+                    dict.TryGetValue(key, out var text)) return text;
             return null;
         }
 
@@ -52,25 +52,37 @@ namespace WhiteDragon.Ledger
                 page.View["window_id"] = window.root.GetInstanceID();
                 string title = window.frame?.titleText?.text ?? "";
                 page.View["title"] = title;
-                page.View["text"] = new JArray(window.ContentRoot.GetComponentsInChildren<TMP_Text>()
+                var network = window.root.GetComponent<WildNetworkFrame>();
+                // DeepSeekDialogueStyle reparents the text and buttons out of ContentRoot when the room opens.
+                var plate = window.root.transform.Find("RoomDialoguePlate");
+                var body = network != null ? window.root.transform : plate != null ? plate : window.ContentRoot;
+                if (network != null) page.View["housing"] = HomeHousing.Selected(network);
+                else if (window.id == "ds_chapter" && HomeHousing.Document(window) is JObject doc) page.View["housing"] = doc;
+                page.View["text"] = new JArray(body.GetComponentsInChildren<TMP_Text>()
                     .Where(t => t.isActiveAndEnabled && !string.IsNullOrWhiteSpace(t.text)).Select(t => t.text));
-                var buttons = window.ContentRoot.GetComponentsInChildren<Button>();
+                var buttons = body.GetComponentsInChildren<Button>();
                 bool choice = window.id == "ds_choices";
                 page.View["story_branch"] = choice;
                 page.View["ending_choice"] = choice && Matches(title, "ds.ui.ch1.respond_prompt");
                 foreach (var button in buttons)
                 {
+                    if (button == window.frame?.closeButton) continue;
                     string id = button.name;
                     // Some custom prefabs place the native Button below the named builder element.
                     var parent = button.transform;
                     while (parent != null && parent != window.ContentRoot && !parent.name.StartsWith("button_"))
                         parent = parent.parent;
                     if (parent != null && parent.name.StartsWith("button_")) id = parent.name.Substring(7);
+                    else if (button.name.StartsWith("Project_") || button.name.StartsWith("Category_")) id = button.name;
                     else id = "control:" + button.GetInstanceID();
-                    string label = button.GetComponentInChildren<TMP_Text>()?.text;
-                    if (!string.IsNullOrWhiteSpace(label))
-                        page.Add(id, choice ? "choose" : "act", label, NativeButton.Enabled(button), button.onClick.Invoke);
+                    string label = button.GetComponentsInChildren<TMP_Text>().FirstOrDefault(t => t.isActiveAndEnabled && !string.IsNullOrWhiteSpace(t.text))?.text;
+                    if (string.IsNullOrWhiteSpace(label)) continue;
+                    bool preview = HomeHousing.NeedsPreview(window.id, title, id, (bool)page.View["ending_choice"], button, network);
+                    page.Add(id, preview ? "preview" : choice ? "choose" : "act", label, NativeButton.Enabled(button), button.onClick.Invoke);
                 }
+                var close = window.frame?.closeButton;
+                if (window.closeOnEscape && NativeButton.Enabled(close))
+                    page.Add("close_panel", "act", "關閉", true, close.onClick.Invoke);
                 return page;
             }
             InventoryObserver.AddHomeStorage(page);
