@@ -6,7 +6,7 @@ from command_transport import deterministic_id, is_hex32, read_command_receipt, 
 from scene import read_scene, tool_region
 
 ACTION_REGIONS = {"scratch_card": "pawnshop", "shop_activity": "pawnshop", "travel_menu": "destination_selection", "explore": "afterhours", "night_shop": "afterhours"}
-ACTION_REGIONS.update(choose_specialization="new_game", starting_perks="new_game_perks",
+ACTION_REGIONS.update(home="afterhours", choose_specialization="new_game", starting_perks="new_game_perks",
                       starting_difficulty="new_game_difficulty")
 REGIONS = {**ACTION_REGIONS, "feedback_box": "pawnshop", "get_specializations": "new_game", "get_travel_options": "destination_selection"}
 
@@ -140,6 +140,13 @@ def register(server, folder):
         """Read active destination cards. Select, previous, and next return the updated revision, view_token and view.
         Depart can select and depart in one call for any displayed available location_id; wait_for_scene confirms arrival."""
         return command(folder, "travel_menu", mode, session, revision, view_token, location_id=location_id)
+
+    @server.tool()
+    def home(mode: Literal["read", "go", "act", "choose", "leave"] = "read", target: str = "",
+             session: str = "", revision: int = 0, view_token: str = "") -> dict:
+        """Read the optional AI Emporium home. Use a visible action ID with its mode and current token,
+        then read again after the UI settles. Leave may open a story choice."""
+        return command(folder, "home", mode, session, revision, view_token, target=target)
 
     @server.tool()
     def night_shop(mode: Literal["read", "buy"] = "read", item_id: int | None = None, price: int | None = None,

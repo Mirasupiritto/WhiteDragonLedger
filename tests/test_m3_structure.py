@@ -23,7 +23,7 @@ EXPECTED_TOOL_NAMES = {
     "get_scene", "get_travel_options", "wait_for_scene",
     # journey
     "scratch_card", "feedback_box", "starting_difficulty", "starting_perks",
-    "get_specializations", "choose_specialization", "shop_activity", "travel_menu", "explore", "night_shop",
+    "get_specializations", "choose_specialization", "shop_activity", "travel_menu", "explore", "night_shop", "home",
     # chem_workflow
     "chem_finish",
     # trade_tools

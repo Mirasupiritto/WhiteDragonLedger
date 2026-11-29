@@ -9,6 +9,11 @@ namespace WhiteDragon.Ledger
         public static AfterhourLocation homeLocation;
         public static AfterhourLocation GetAfterhourLocation(string id) => homeLocation;
     }
+    internal static class HomeUI
+    {
+        internal static HomePage Read() => page;
+        internal static HomePage page = new HomePage();
+    }
     public class ReplayHomeRoot { public int GetInstanceID() => GetHashCode(); }
     public class ReplayHomeElement { public Button button = new Button(); }
     public class ReplayHomeWindow
@@ -57,6 +62,26 @@ namespace WhiteDragon.Ledger
             Expect(ActOnJourney(request, receipt) == "return_requested" && pressed &&
                 (string)receipt["destination"] == HomeRoute.Location, "AC1 chooses visible home button");
             CustomUIManager.Instance.route = null;
+            var map = MapUIManager.Instance;
+            var origin = map.Current;
+            map.Current = AfterhourLocation.Get(HomeRoute.Location);
+            CanObserveStore();
+            foreach (var mode in new[] { "go", "act", "choose", "leave" })
+            {
+                bool clicked = false;
+                HomeUI.page = new HomePage();
+                HomeUI.page.Add(mode, mode, "visible", true, () => clicked = true);
+                var read = JourneyRequest("home");
+                Expect(ActOnJourney(read, receipt) == "observed", "AC2 read " + mode);
+                read["action"] = mode;
+                read["target"] = mode;
+                read["view_token"] = receipt["view_token"];
+                Expect(ActOnJourney(read, receipt) == (mode == "leave" ? "leave_requested" : "action_submitted") &&
+                    clicked, "AC2 dispatch " + mode);
+                Expect(ActOnJourney(read, receipt) == "view_changed", "AC2 consumed token");
+            }
+            map.Current = origin;
+            CanObserveStore();
             NegociationUIManager.Instance.IsOpen = open;
             ModLoader.Mods.Remove(mod);
             ModHelper.sortConfig.homeEntry.Value = false;
