@@ -201,6 +201,7 @@ namespace WhiteDragon.Ledger
             var offer = Item(9810, "smuggler_bay", 288);
             offer.owned = false;
             offer.To(shop.frontInvinvElement);
+            ReplayHomeRoute();
             r=JourneyRequest("night_shop");
             Expect(ActOnJourney(r,receipt) == "observed" && ((JArray)receipt["view"]["offers"]).Any(row =>
                 (int)row["item_id"] == offer.GetUniqueID() && (int)row["price"] == 288 && !(bool)row["can_afford"]),

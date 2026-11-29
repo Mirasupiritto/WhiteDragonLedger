@@ -151,11 +151,11 @@ def register(server, folder):
         return command(folder, "night_shop", mode, session, revision, view_token, item_id=item_id, price=price)
 
     @server.tool()
-    def explore(mode: Literal["read", "move", "open_bag", "close_bag", "scavenge", "return"] = "read",
+    def explore(mode: Literal["read", "move", "open_bag", "close_bag", "scavenge", "return", "route"] = "read",
                 session: str = "", revision: int = 0, view_token: str = "", item_id: int = 0,
                 source: str = "", target: str = "", abandon_ground: bool = False) -> dict:
         """Read visible night inventory, pockets, bag slots (each item includes size/slot/rotatable; view.capacities covers left/right/bag/ground), injury status and scavenging conditions (including scavenge_blocked_reason and native notification).
         Move one observed item by its scene-local game ID and slot keys (hands accept one owned item of any size; bag_rejects_kind identifies a container rule, and no_space includes item_size and target_capacity when full). Use the returned view.slots and view_token for the next action.
-        Collect the ground before returning, or pass abandon_ground=True with mode='return' to discard remaining ground items."""
+        Collect the ground before returning, or pass abandon_ground=True with mode='return' to discard remaining ground items. For an open home_route menu use mode='route' with its displayed target."""
         return command(folder, "explore", mode, session, revision, view_token, item_id=item_id, source=source,
                        target=target, abandon_ground=abandon_ground)

@@ -9,6 +9,8 @@ namespace WhiteDragon.Ledger
         private static ConfigEntry<string> mode;
         private static ConfigEntry<bool> appraisalAssist;
         private static ConfigEntry<bool> itemDetailsCompat;
+        private static ConfigEntry<bool> homeCompat;
+        public static bool HomeCompatEnabled => homeCompat?.Value == true;
         private static ConfigEntry<bool> demandHighlightCompat;
         private static readonly List<LoadedMod> sorters = new List<LoadedMod>();
 
@@ -25,6 +27,8 @@ namespace WhiteDragon.Ledger
             appraisalAssist = cfg.Define("appraisal_assist", false, "鑑定與輔助",
                 () => "鑑定輔助估價",
                 () => "預設關閉（由助手依放大鏡外觀特徵自行算價）。開啟後直接提供最佳估價供助手填表；變更後重連 MCP 生效。");
+            homeCompat = cfg.Define("ai_emporium_home_compat", false, "鑑定與輔助",
+                () => "AI 商棧住處相容", () => "讓 MCP 操作 AI 商棧的返程與家中介面。");
             itemDetailsCompat = cfg.Define("item_details_compat", false, "鑑定與輔助",
                 () => "物品詳情模組相容",
                 () => "預設關閉。開啟且已載入物品詳情模組時，允許助手讀取畫面顯示的懸停說明及顧客警示，並在送走有警示的顧客前停下；變更後重連 MCP 生效。");

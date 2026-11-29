@@ -64,6 +64,7 @@ namespace WhiteDragon.Ledger
                 var shop = EmporiumEntry.Instance;
                 bool visible = shop.afterhourWindow != null && shop.afterhourWindow.IsVisible();
                 View["location"] = MapUIManager.Instance.Current.Id;
+                if (HomeRoute.Enabled) View["home_route"] = HomeRoute.Read();
                 View["inventory_visible"] = visible;
                 View["can_move"] = visible && !shop.afterhourWindow.isLocked && PlayerStore.Instance.lockAllInventoryFlag == 0;
                 View["can_return"] = shop.afterhourInventory.childItems.Count == 0;
@@ -198,6 +199,7 @@ namespace WhiteDragon.Ledger
             string action = (string)request["action"];
             if (PlayerStore.Instance.lockAllFlag != 0) return "locked";
             var map = MapUIManager.Instance;
+            if (action == "route") return HomeRoute.Choose((string)request["target"], receipt);
             if (action == "return")
                 return ReturnFromLocation(night, map, request, receipt);
             if (action == "scavenge")
@@ -214,6 +216,7 @@ namespace WhiteDragon.Ledger
         {
             bool abandonGround = (bool?)request["abandon_ground"] == true;
             if (!(bool)night.View["can_return"] && !abandonGround) return "collect_ground_first";
+            if (HomeRoute.Enabled) return HomeRoute.Return(map, abandonGround && !(bool)night.View["can_return"], receipt);
             if (abandonGround && !(bool)night.View["can_return"])
             {
                 receipt["abandoned_ground_count"] = EmporiumEntry.Instance.afterhourInventory.childItems.Count;
