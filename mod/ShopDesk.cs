@@ -46,6 +46,12 @@ namespace WhiteDragon.Ledger
         {
             if (merchant != null)
             {
+                if (visitCustomerAlert == null && CustomerAlertsEnabled)
+                {
+                    // A late toast may have appeared since the last counter poll.
+                    lastAlertCustomer = merchant.displayName;
+                    lastVisibleAlert = ItemDetailsCustomerAlerts.Read(lastAlertCustomer, out lastVisibleWindow);
+                }
                 if (!string.IsNullOrEmpty(merchant.identifier))
                     seenNamedVisitors.Add(merchant.identifier);
                 merchant.onItemSold -= BoughtFromMerchant;

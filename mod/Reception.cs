@@ -197,10 +197,10 @@ namespace WhiteDragon.Ledger
             bool force = (bool?)request["force"] == true;
             bool visitedKnown = (bool?)request["visited_known"] == true;
             var alert = force ? null : ObserveCustomerAlert();
-            if (!force && alert == null && CustomerAlertsEnabled && Time.time < customerAlertPollAfter)
+            if (!force && alert == null && DescribePendingCustomerAlert(receipt))
             {
                 receipt["visit"] = visitId;
-                receipt["reason"] = "customer_alert_pending";
+                if (receipt["reason"] == null) receipt["reason"] = "customer_alert_pending";
                 receipt["next_tool"] = "get_trade_context";
                 return "dismiss_unavailable";
             }

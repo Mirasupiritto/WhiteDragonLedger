@@ -113,6 +113,18 @@ class CounterFlow(unittest.TestCase):
         self.assertEqual(result["stage"], "advance_required")
         command.assert_not_called()
 
+    @patch("counter.time.sleep")
+    @patch("counter.context")
+    def test_paused_customer_alert_returns_without_polling(self, context, sleep):
+        view = dict(self.view, stage="speaking", customer_alert_pending=True, reason="game_paused",
+                    retry_when="game_resumed", reception={"can_dismiss": False})
+        context.return_value = view
+        result = counter.wait_opening(self.folder, self.generation, self.visit)
+        self.assertEqual((result["status"], result["reason"], result["retry_when"]), ("paused", "game_paused", "game_resumed"))
+        self.assertEqual(counter._check_dismiss(view, {"visit": self.visit}, 2)["reason"], "game_paused")
+        sleep.assert_not_called()
+        context.assert_called_once()
+
     def test_finished_heat_shown_once_in_counter_receipts(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
