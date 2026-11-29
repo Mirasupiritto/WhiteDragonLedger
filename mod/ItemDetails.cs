@@ -303,10 +303,7 @@ namespace WhiteDragon.Ledger
         private void EnrichStockRow(GameItem item, JObject row)
         {
             AddGeometryFields(item, row);
-            row["estimated_value"] = SafeEstimatedValue(item);
-            AddPortablePurifierFields(item, row);
-            AddWaterContainerFields(item, row);
-            AddChemicalPurityFields(item, row);
+            AddMerchandiseFields(item, row);
             int id = (int)row["id"];
             observedIdentities[id] = ((string)row["name"] ?? "", (string)row["kind"] ?? "");
         }

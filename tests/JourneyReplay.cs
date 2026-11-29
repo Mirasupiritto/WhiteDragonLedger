@@ -89,6 +89,48 @@ namespace WhiteDragon.Ledger
                 ["expires_ms"]=DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds() };
         }
 
+        private void ReplayNightOfferDetails()
+        {
+            var shop = EmporiumEntry.Instance;
+            var empty = new GameItem { uniqueId = 9820, identifier = "energy_credit", price = 10 };
+            var full = new GameItem { uniqueId = 9821, identifier = "energy_credit", price = 110 };
+            foreach (var cell in new[] { empty, full })
+            {
+                cell.owned = false;
+                cell.waterTags.Add(PowerHelper.POWER_SOURCE_ITEM_ENERGY);
+                cell.waterTags.Add(PowerHelper.POWER_SOURCE_ITEM_MAX_ENERGY);
+                cell.scratchTagReader = tag => new GameItem {
+                    associatedId = tag == PowerHelper.POWER_SOURCE_ITEM_MAX_ENERGY || cell == full ? 100 : 0
+                };
+                cell.To(shop.frontInvinvElement);
+            }
+            var receipt = new JObject();
+            Expect(ActOnJourney(JourneyRequest("night_shop"), receipt) == "observed", "AD read night offers");
+            var offers = (JArray)receipt["view"]["offers"];
+            var depleted = offers.Single(row => (int)row["item_id"] == empty.uniqueId);
+            var charged = offers.Single(row => (int)row["item_id"] == full.uniqueId);
+            Expect((int)depleted["price"] == 10 && (int)depleted["charge_remaining"] == 0 &&
+                (int)depleted["charge_max"] == 100 && (int)charged["price"] == 110 &&
+                (int)charged["charge_remaining"] == 100 && (int)charged["charge_max"] == 100,
+                "AD distinguish depleted and full energy credits by their actual charge");
+            Expect(depleted["estimated_value"] != null && depleted["liters_remaining"] == null &&
+                depleted["empty"] == null && depleted["purity"] == null && depleted["counterfeit"] == null,
+                "AD omit inapplicable night offer fields");
+            var stamp = new GameItem { identifier = "stamp" };
+            stamp.waterTags.Add("FOOD_STAMP_TAG");
+            stamp.waterLabel = new ItemFeature { label = new ItemCondition { identifier = "counterfeitStamp" } };
+            Expect(NightOfferRow(stamp, 0)["counterfeit"] == null, "AD unrevealed stamp keeps its identity hidden");
+            stamp.waterLabel.exposed = true;
+            Expect((bool)NightOfferRow(stamp, 0)["counterfeit"], "AD identified counterfeit stamp");
+            var purifier = new GameItem { identifier = "portable_water_purifier", charge = 25, maxCharge = 300 };
+            var purifierRow = NightOfferRow(purifier, 0);
+            Expect((int)purifierRow["charge_remaining"] == 25 && (double)purifierRow["liters_remaining"] == 2.5,
+                "AD purifier reports remaining treatment volume");
+            System.Console.WriteLine("Night shop details replay passed: 0/100 vs 100/100 kJ, purifier life and exposed counterfeit.");
+            empty.To(null);
+            full.To(null);
+        }
+
         private void ReplayJourney()
         {
             var map=MapUIManager.Instance;
@@ -203,6 +245,7 @@ namespace WhiteDragon.Ledger
             offer.owned = false;
             offer.To(shop.frontInvinvElement);
             ReplayHomeRoute();
+            ReplayNightOfferDetails();
             r=JourneyRequest("night_shop");
             Expect(ActOnJourney(r,receipt) == "observed" && ((JArray)receipt["view"]["offers"]).Any(row =>
                 (int)row["item_id"] == offer.GetUniqueID() && (int)row["price"] == 288 && !(bool)row["can_afford"]),

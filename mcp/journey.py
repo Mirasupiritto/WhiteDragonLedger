@@ -157,7 +157,8 @@ def register(server, folder):
     def night_shop(mode: Literal["read", "buy"] = "read", item_id: int | None = None, price: int | None = None,
                    session: str = "", revision: int = 0, view_token: str = "") -> dict:
         """Read night counter stock or buy one listed stack at its displayed price. Buy with the latest session,
-        revision and view_token. Check offer_changed for a new scale quote and purchased for cash_paid and actual_area."""
+        revision and view_token. Offers include estimated_value and applicable battery charge (kJ), purifier life, liquid,
+        purity/grade and exposed counterfeit details. Check offer_changed for a new scale quote and purchased for cash_paid and actual_area."""
         if mode == "buy" and (item_id is None or price is None or price < 0):
             raise ValueError("buy requires item_id and the displayed price")
         return command(folder, "night_shop", mode, session, revision, view_token, item_id=item_id, price=price)

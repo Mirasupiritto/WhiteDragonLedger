@@ -30,9 +30,31 @@ namespace WhiteDragon.Ledger
                 row["stolen"] = true;
                 row["stolen_heat"] = StolenHelper.GetFoundChance(item);
             }
-            AddChemicalPurityFields(item, row);
             EnrichStockRow(item, row);
             return row;
+        }
+
+        // Shared display fields only. Night offers use game IDs and must not enter the shop journal.
+        private static void AddMerchandiseFields(GameItem item, JObject row)
+        {
+            row["estimated_value"] = SafeEstimatedValue(item);
+            if (item.IsTag(PowerHelper.POWER_SOURCE_ITEM_ENERGY))
+                row["charge_remaining"] = item.GetTagReadonly(PowerHelper.POWER_SOURCE_ITEM_ENERGY).GetInt();
+            if (item.IsTag(PowerHelper.POWER_SOURCE_ITEM_MAX_ENERGY))
+                row["charge_max"] = item.GetTagReadonly(PowerHelper.POWER_SOURCE_ITEM_MAX_ENERGY).GetInt();
+            AddPortablePurifierFields(item, row);
+            AddWaterContainerFields(item, row);
+            AddChemicalPurityFields(item, row);
+
+            string category = item.IsTag("CIGARETTE_TAG") ? "CATEGORY_GENUINE_CIGARETTE" :
+                item.IsTag("FOOD_STAMP_TAG") ? "CATEGORY_GENUINE_STAMP" :
+                item.IsTag("INS_INJECTOR_TAG") ? "CATEGORY_GENUINE_INJECTOR" : null;
+            if (category == null) return;
+            var feature = item.FindItemFeatureByCategory(category);
+            if (feature?.IsExposed() != true) return;
+            string condition = feature.GetCurrentItemCondition()?.identifier;
+            if (condition == "counterfeitCigarette" || condition == "counterfeitStamp" || condition == "counterfeitInjector")
+                row["counterfeit"] = true;
         }
 
         private void PopulateStockBaseline(JArray rows)
