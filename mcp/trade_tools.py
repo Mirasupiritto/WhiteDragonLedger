@@ -43,6 +43,8 @@ def context(view):
                   next_action="可以報價" if desk.get("quote_ready", desk["stage"] == "ready") else desk["stage"])
     if desk.get("stage") == "barter_unsupported":
         result["reason"] = desk["reason"]
+    if desk.get("customer_alert_pending") and desk.get("reason") == "game_paused":
+        result.update(reason="game_paused", retry_when="game_resumed")
     if desk.get("next_action"):
         result["next_action"] = desk["next_action"]
     if desk["stage"] == "wild_network":

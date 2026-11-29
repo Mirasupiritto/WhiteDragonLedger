@@ -191,7 +191,7 @@ namespace WhiteDragon.Ledger
             if (backTableItems.Count > 0) view["table_items"] = backTableItems;
             ObserveDecision(stage, view);
             if (ObserveCustomerAlert() is JObject customerAlert) view["customer_alert"] = customerAlert.DeepClone();
-            else if (CustomerAlertsEnabled && Time.time < customerAlertPollAfter) view["customer_alert_pending"] = true;
+            else DescribePendingCustomerAlert(view);
             AttachWantedMatch(view);
             AttachPosterMatch(view);
             AttachDemandHighlights(view);

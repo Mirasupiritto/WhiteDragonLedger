@@ -13,6 +13,18 @@ namespace WhiteDragon.Ledger
 
         private bool CustomerAlertsEnabled => visitId != null && InventorySorting.ItemDetailsCompatEnabled && FindItemDetailsMod() != null;
 
+        private bool DescribePendingCustomerAlert(JObject receipt)
+        {
+            if (!CustomerAlertsEnabled || Time.time >= customerAlertPollAfter) return false;
+            receipt["customer_alert_pending"] = true;
+            if (Time.timeScale == 0f || Interactable.isPaused)
+            {
+                receipt["reason"] = "game_paused";
+                receipt["retry_when"] = "game_resumed";
+            }
+            return true;
+        }
+
         private JObject ObserveCustomerAlert()
         {
             if (CustomerAlertsEnabled)

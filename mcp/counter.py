@@ -166,6 +166,8 @@ def _check_dismiss(view, args, revision):
         return {"status": "reload_updated_mod"}
     if view.get("visit") != args["visit"] or not view.get("visit"):
         return visit_mismatch_status(view.get("visit"), view.get("customer"))
+    if view.get("customer_alert_pending") and view.get("reason") == "game_paused" and not args.get("force"):
+        return {"status": "dismiss_unavailable", "visit": view["visit"], "reason": "game_paused", "retry_when": "game_resumed"}
     if view.get("customer_alert") and not args.get("force"):
         # Unity verifies the visit and returns the alert even if dialogue also blocks dismissal.
         return None
@@ -362,6 +364,8 @@ def wait_opening(folder, generation, visit, timeout=20):
         stage = view["stage"]
         if view.get("customer_alert"):
             return with_attempts(strip_protocols(view))
+        if view.get("customer_alert_pending") and view.get("reason") == "game_paused":
+            return with_attempts({**strip_protocols(view), "status": "paused"})
         if view.get("customer_alert_pending") and time.monotonic() < deadline:
             time.sleep(0.1)
             continue

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
+using Time = UnityEngine.Time;
 using UnityEngine.UI;
 
 namespace WhiteDragon.Ledger
@@ -193,6 +194,15 @@ namespace WhiteDragon.Ledger
             var pending = new JObject();
             Expect(ActAtCounter(dismissAlert, pending)=="dismiss_unavailable" && (string)pending["reason"]=="customer_alert_pending",
                 "allow the native alert ticker a first observation before dismissing");
+            float oldScale = Time.timeScale;
+            Time.timeScale = 0f;
+            var paused = new JObject();
+            Expect(ActAtCounter(dismissAlert,paused)=="dismiss_unavailable" && (string)paused["reason"]=="game_paused" &&
+                (string)paused["retry_when"]=="game_resumed", "paused alert polling explains when dismissal can resume");
+            var pausedDesk = CounterView();
+            Expect((string)pausedDesk["reason"]=="game_paused" && (string)pausedDesk["retry_when"]=="game_resumed",
+                "frozen scaled time exposes the pause on the counter view");
+            Time.timeScale = oldScale;
             ItemDetailsCustomerAlerts.replayAlertWindow=41;
             ItemDetailsCustomerAlerts.replayAlert=new JObject { ["title"]="改造体顾客", ["lines"]=new JArray("拾荒者") };
             Expect((string)CounterView()["customer_alert"]["visit"]==visitId,"visible customer alert belongs to this visit");
