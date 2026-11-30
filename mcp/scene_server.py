@@ -237,7 +237,7 @@ class SceneServer(FastMCP):
         with self.state.lock:
             args = arguments or {}
             previous = args.get("since") or self.updates.cursor
-            result = self.updates.report(**args)
+            result = self.updates.report(**{"summary": True, **args})
             return attach_arrivals(self.folder, previous, result)
 
     async def call_tool(self, name, arguments):
