@@ -19,7 +19,7 @@
 ## 接手存檔與查帳
 
 - 用 `get_scene` 核對場景與存檔欄位。若附 `version_mismatch`（`dll` 與 `mcp` commit 不同，或舊版 DLL 未帶 `dll_commit` 而附 `reason="dll_without_commit"`），工具仍可執行，但記得提醒對方更新或重載以免欄位對不上。若回 `tool_status="unavailable_in_scene"`，確認目前畫面及轉場進度；若回 `tool_status="game_over"`，僅剩 `get_scene` 與離線帳本工具可用。
-- 當鋪內先讀一次 `get_shop_updates` 建立庫存基準並記下 `cursor`，之後寫入型操作回執會附 `shop_update` 變動（純讀取子模式如 `item_menu(read/targets)`、`item_panel(read)`、`water_use(preview)`、`water_panel(read)`、`control_heat(status)`、`inspect_item_window(open_if_closed=False)`、`inspect_archive(read)` 不會重複附帶；`report_client(read)` 僅在 `arrest_finished` 時補附）。重連可帶 `since=cursor`；重新讀檔後以新的 `generation` 和當局物品編號為準。遇 `cursor_reset` 時，`shop_update` 只回件數、現金與日數摘要，需要完整基準時再呼叫 `get_shop_updates`。
+- 當鋪內先讀一次 `get_shop_updates` 取得各區件數、現金、日數與違禁品／贓物件數。需要完整基準時帶 `full=True`。後續 delta 仍列物品變動。記下 `cursor`，之後寫入型操作回執會附 `shop_update` 變動（純讀取子模式如 `item_menu(read/targets)`、`item_panel(read)`、`water_use(preview)`、`water_panel(read)`、`control_heat(status)`、`inspect_item_window(open_if_closed=False)`、`inspect_archive(read)` 不會重複附帶；`report_client(read)` 僅在 `arrest_finished` 時補附）。重連可帶 `since=cursor`；重新讀檔後以新的 `generation` 和當局物品編號為準。遇 `cursor_reset` 時，`shop_update` 只回件數、現金與日數摘要，需要完整基準時呼叫 `get_shop_updates(full=True)`。
 - 用 `get_shop_status` 看日數、營業、房租、垃圾、夜間服務、傷勢與店鋪狀況。店況、`get_counter` 或 `query_inventory` 會省略未變動的日曆、垃圾與睡眠欄位，要看完整資訊就帶 `verbose=True`。用 `query_inventory` 依名稱、位置和所有權找貨，`find_stock` 依原生分類、種類、限制和瓶貼配貨，`get_stock_items` 查一批當局物品編號。
 - 用 `get_shop_ledger(slot=目前欄位)` 接手舊局。帶 `inventory=True` 可讀該欄位最後入帳的庫存，即使遊戲已關閉。實際出貨前仍以遊戲當前位置與所有權為準。
 - 遇未完交易、插話或 `sale_pending`，用原 `ticket_id` 查原工具、參數及最新回執。核對是否仍為同一位客人、原單是否已成交，以及還有哪些步驟。恢復交易回執時沿用原工具的相同參數，避免另開一單；`replayed: true` 代表取回既有結果。若回 `outcome_unknown` 或 `reason="receipt_corrupt"`，先核對帳本、現金、貨物及櫃檯，無法確定結果就先停下該單。
@@ -50,6 +50,11 @@
 6. 交易或送客受阻時看 `reason`、`blocking_items` 及 `next_tool`。一般檯上雜物可能自動收回庫存，查看 `cleared_items` 和來客狀態。報紙、便條、情報紙條、名片及返店背包平時會自動收納，庫存滿時可用 `get_counter` 找留在交易檯的物品。若顯示 `trade_table_not_empty`，依實際來源把自有留貨搬回庫存；若顯示 `nuclear_waste_on_counter`，先移到庫存或展示櫃（垃圾桶無法消除核廢料）。
 
 ## 搬貨、文件與機台
+
+- `scan(target_ids=[...])` 依序讀取各容器的完整成分，可指定 `scanner_id`。機台內容器使用容器自己的 ID。
+- `titrate` 指定試劑、滴管、目標與劑數，可用 `stop_when={"component": 成分ID, "at_most_ml": 毫升數}` 提前停止。回執列出每劑成分變化（µL）與最後的完整掃描。
+- `pour_batch` 依序處理 `pairs=[{"source_id": 來源ID, "target_id": 目標ID}, ...]`。中斷時核對已完成組數、容器液量及位置；每組的 `filter.removed` 列出濾除成分與毫升數。以上工具都帶當前 `generation` 與 `revision`。需要逐步檢查時仍可使用單步工具。
+- `inspect_item_window(compact=True)` 顯示有貨的槽位及可用控制項，模組槽列名稱，省略便條。
 
 - 卡槽或物品右鍵回執若有 `removal.reason="module_stuck"`，保持機台視窗開在該槽。找到自有的普通或進階模組拆卸器，用拆卸器自己的編號讀 `item_menu`，再用它的 `menu_token` 選 `use`，以 `removal.target_id` 指定卡片（普通型要有剩餘次數）。回執的 `module_stuck=false` 表示卡已鬆開；重讀機台槽位，用新的 `window_token` 取回庫存。
 - `find_stock` 會列出自有儲物艙的貨；化學產品有純度時可看 `purity` 和 `grade`。遇 `access="direct_sale"` 可從暗格直接出貨。查貨時若有 `container_path`，按列出的順序從外包找到內包，`parent_id` 是直接裝著該件貨的包。包內貨的 `area` 跟隨整包；`unpack_first` 要先取出，`container_locked` 先核對容器狀態，直接出貨前再看實際位置。
