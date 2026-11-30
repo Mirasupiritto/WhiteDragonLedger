@@ -15,6 +15,8 @@ namespace WhiteDragon.Ledger
     internal static class HomeUI
     {
         internal static string Localized(string key) => "今日已用餐";
+        internal static bool Matches(string title, string key) => title == key;
+        internal static bool MatchesTemplate(string title, string key, bool appendNumber = false) => title == key;
         internal static HomePage Read() => page;
         internal static HomePage page = new HomePage();
     }
@@ -86,6 +88,7 @@ namespace WhiteDragon.Ledger
                 HomeUI.page.Add(mode, mode, "visible", true, () => clicked = true);
                 var read = JourneyRequest("home");
                 Expect(ActOnJourney(read, receipt) == "observed", "AC2 read " + mode);
+                if (mode == "act") HomeUI.page.HoverHint = "桌上的便条";
                 read["action"] = mode;
                 read["target"] = mode;
                 read["view_token"] = receipt["view_token"];
@@ -93,6 +96,21 @@ namespace WhiteDragon.Ledger
                     clicked, "AC2 dispatch " + mode);
                 Expect(ActOnJourney(read, receipt) == "view_changed", "AC2 consumed token");
             }
+            foreach (var title in new[] { "DeepSeek", "ds.ui.repair.e6e4b718b3af", "ds.ui.repair.8e8ab3f83475" })
+            {
+                bool chosen = false;
+                HomeUI.page = new HomePage();
+                string mode = HomePage.ChoicePreviewReason(title) == null ? "choose" : "preview";
+                HomeUI.page.Add("0", mode, title, true, () => chosen = true);
+                var story = JourneyRequest("home");
+                ActOnJourney(story, receipt);
+                story["action"] = "choose";
+                story["target"] = "0";
+                story["view_token"] = receipt["view_token"];
+                Expect(ActOnJourney(story, receipt) == "action_submitted" && chosen, "AE2 ordinary choices: " + title);
+            }
+            foreach (var title in new[] { "ds.ui.fund.title", "ds.ui.ch1.respond_prompt", "ds.ui.repair.aa69b5ec7e78", "ds.ui.repair.3c0efd74c68c", "unknown" })
+                Expect(HomePage.ChoicePreviewReason(title) != null, "AE2 guarded choices: " + title);
             int payments = 0;
             HomeUI.page = new HomePage();
             HomeUI.page.Add("offer", "preview", "250", true, () => payments++);
@@ -105,6 +123,11 @@ namespace WhiteDragon.Ledger
             quote["action"] = "read"; quote.Remove("view_token"); ActOnJourney(quote, receipt);
             quote["action"] = "preview"; quote["view_token"] = receipt["view_token"];
             Expect(ActOnJourney(quote, receipt) == "previewed" && payments == 0, "AC4 preview is read only");
+            quote["action"] = "confirm";
+            Expect(ActOnJourney(quote, receipt) == "preview_required" && (string)receipt["reason"] == "use_view_token_from_preview" && payments == 0,
+                "AE2 read token cannot confirm a preview");
+            quote["action"] = "read"; quote.Remove("view_token"); ActOnJourney(quote, receipt);
+            quote["action"] = "preview"; quote["view_token"] = receipt["view_token"]; ActOnJourney(quote, receipt);
             quote["action"] = "confirm"; quote["view_token"] = receipt["view_token"];
             HomeUI.page.View["title"] = "changed";
             Expect(ActOnJourney(quote, receipt) == "view_changed" && payments == 0, "AC4 changed terms");

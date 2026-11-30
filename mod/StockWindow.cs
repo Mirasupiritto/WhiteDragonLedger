@@ -6,7 +6,21 @@ namespace WhiteDragon.Ledger
 {
     public sealed partial class InventoryObserver
     {
-        // Follow only slots exposed on the parent's currently visible page.
+        private static bool IsMachineBayGrid(GameItem parent, GameInventory grid) =>
+            (parent?.identifier == "machine_bay" || parent?.identifier == "machine_bay_ext") &&
+            grid is GameGridInventory && ReferenceEquals(parent.contentWindow?.childElement, grid);
+
+        private bool MachineInStock(GameItem owner)
+        {
+            var grid = owner.parentInventory;
+            if (grid == null || !GeneralHelper.IsItemEffectivelyOwned(owner)) return false;
+            if (areas.TryGetValue(grid, out var root)) return root == "inventory" || root == "showcase";
+            if (!IsMachineBayGrid(grid.GetParentItem(), grid)) return false;
+            var area = (string)StockLocation(owner)?["area"];
+            return area == "inventory" || area == "showcase";
+        }
+
+        // Ordinary controls belong to the visible page. A machine bay has one fixed storage grid.
         private JObject StockLocation(GameItem item)
         {
             var path = new JArray();
@@ -17,6 +31,14 @@ namespace WhiteDragon.Ledger
                 if (areas.TryGetValue(slot,out var area))
                     return new JObject { ["area"]=area, ["containers"]=path };
                 var parent = slot.GetParentItem();
+                if (IsMachineBayGrid(parent, slot))
+                {
+                    if (!GeneralHelper.IsItemEffectivelyOwned(parent) || parent.contentWindow.isLocked || slot.IsRemoveLocked())
+                        return null;
+                    path.AddFirst(new JObject { ["owner_id"]=LocalId(parent), ["control"]="content" });
+                    item = parent;
+                    continue;
+                }
                 if (parent == null || !GeneralHelper.IsItemEffectivelyOwned(parent) || GeneralHelper.IsItemLocked(parent) ||
                     parent.contentWindow == null || !parent.contentWindow.IsVisible() || parent.contentWindow.isLocked)
                     return null;

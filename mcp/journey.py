@@ -150,7 +150,7 @@ def register(server, folder):
     def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm"] = "read", target: str = "",
              session: str = "", revision: int = 0, view_token: str = "") -> dict:
         """Read the optional AI Emporium home. Use a visible action ID with its mode and current token,
-        then read again after the UI settles. For an action marked preview, inspect its displayed terms and confirm the same target with the preview token. Leave may open a story choice."""
+        then read again after the UI settles. Use choose directly for story choices. For preview actions check preview_reason and the terms, then confirm the same target with view_token from the preview receipt. Reading again requires a new preview. Leave may open a story choice."""
         return command(folder, "home", mode, session, revision, view_token, target=target)
 
     @server.tool()

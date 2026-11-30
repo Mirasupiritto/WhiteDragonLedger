@@ -126,8 +126,7 @@ namespace WhiteDragon.Ledger
             if (Time.realtimeSinceStartup < nextHeatCheck) return;
             nextHeatCheck = Time.realtimeSinceStartup + 0.1f;
             if (run.Mode != run.ExpectedMode || run.SetPoint != run.Target) { EndHeat("manual_override"); return; }
-            if (!GeneralHelper.IsItemEffectivelyOwned(run.Plate) ||
-                (run.Plate.parentInventory != EmporiumEntry.Instance.invElement && run.Plate.parentInventory != EmporiumEntry.Instance.showcaseElement))
+            if (!MachineInStock(run.Plate))
             { EndHeat("owner_changed"); return; }
             if (run.Slot.childItem != run.Bottle || WaterHelper.IsEmpty(run.Bottle)) { EndHeat("vessel_changed"); return; }
             if (Time.realtimeSinceStartup-run.Started >= run.Seconds) { EndHeat("finished"); return; }
@@ -176,8 +175,7 @@ namespace WhiteDragon.Ledger
             int low = (int)request["min_c"], high = (int)request["max_c"], seconds = (int)request["seconds"];
             if (low < 26 || high > 160 || high < low || seconds < 1) return "invalid_condition";
             if (!itemsById.TryGetValue((int)request["owner_id"],out var plate) || plate.identifier != "heating_plate" ||
-                !GeneralHelper.IsItemEffectivelyOwned(plate) || (plate.parentInventory != EmporiumEntry.Instance.invElement &&
-                plate.parentInventory != EmporiumEntry.Instance.showcaseElement)) return "owner_unavailable";
+                !MachineInStock(plate)) return "owner_unavailable";
             if (plate.contentWindow == null || !plate.contentWindow.IsVisible()) return "window_closed";
             if (plate.contentWindow.isLocked || GeneralHelper.IsItemLocked(plate) || Interactable.isPaused ||
                 (phase == "OPEN" && !CanInteractWithStock(plate))) return "locked";

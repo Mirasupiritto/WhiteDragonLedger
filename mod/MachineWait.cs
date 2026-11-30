@@ -52,9 +52,8 @@ namespace WhiteDragon.Ledger
             if ((string)request["generation"] != generation || (int?)request["revision"] != sequence) return "stale_observation";
             if (request["owner_id"]?.Type != JTokenType.Integer || !itemsById.TryGetValue((int)request["owner_id"], out watch.Owner))
                 return "owner_unavailable";
-            var shop = EmporiumEntry.Instance;
             watch.Area = watch.Owner.parentInventory;
-            if ((watch.Area != shop.invElement && watch.Area != shop.showcaseElement) || !GeneralHelper.IsItemEffectivelyOwned(watch.Owner))
+            if (!MachineInStock(watch.Owner))
                 return "owner_unavailable";
             watch.Window = watch.Owner.contentWindow;
             if (watch.Window == null || !watch.Window.IsVisible()) return "window_closed";
@@ -76,7 +75,7 @@ namespace WhiteDragon.Ledger
         {
             var watch = machineWait;
             if (watch.Owner.contentWindow != watch.Window || !watch.Window.IsVisible()) return "window_closed";
-            if (watch.Owner.parentInventory != watch.Area || !GeneralHelper.IsItemEffectivelyOwned(watch.Owner)) return "owner_changed";
+            if (watch.Owner.parentInventory != watch.Area || !MachineInStock(watch.Owner)) return "owner_changed";
             double value;
             if (watch.Vessel != null)
             {

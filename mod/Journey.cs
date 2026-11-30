@@ -41,7 +41,7 @@ namespace WhiteDragon.Ledger
             bool choosing = tool == "specializations" && sceneStatus == SpecializationPicker && NewGameSpecializationUI.IsOpen;
             bool perks = tool == "starting_perks" && sceneStatus == PerkPicker && NewGamePerksUI.IsOpen;
             bool difficulty = tool == "starting_difficulty" && sceneStatus == DifficultyPicker && NewGameDifficultyUI.IsOpen;
-            var unavailable = ResolveJourneyView(tool, request, choosing, perks, difficulty, out var view, out var card, out var night);
+            var unavailable = ResolveJourneyView(tool, request, receipt, choosing, perks, difficulty, out var view, out var card, out var night);
             if (unavailable != null) return unavailable;
 
             if (action == "read")
@@ -53,7 +53,13 @@ namespace WhiteDragon.Ledger
             }
             if (journeyToken == null || (string)request["view_token"] != journeyToken || !JToken.DeepEquals(view, journeyView))
             {
-                if (tool == "home") { journeyToken = null; homeQuoteToken = null; }
+                if (tool == "home")
+                {
+                    bool samePage = JToken.DeepEquals(view, journeyView);
+                    journeyToken = null;
+                    homeQuoteToken = null;
+                    if (action == "confirm" && samePage) return RequireHomePreview(receipt);
+                }
                 if (tool != "night_shop") return "view_changed";
                 return RefreshNightOffer(receipt, "offer_changed");
             }
@@ -75,7 +81,7 @@ namespace WhiteDragon.Ledger
             return ActInShop(action, view, request, receipt);
         }
 
-        private string ResolveJourneyView(string tool, JObject request, bool choosing, bool perks, bool difficulty,
+        private string ResolveJourneyView(string tool, JObject request, JObject receipt, bool choosing, bool perks, bool difficulty,
             out JObject view, out GameItem card, out NightInventory night)
         {
             view = null;
@@ -95,7 +101,10 @@ namespace WhiteDragon.Ledger
                 if (!HomeRoute.Loaded) return "mod_not_loaded";
                 if (!HomeRoute.Enabled) return "compat_disabled";
                 if (sceneStatus != "ready" || MapUIManager.Instance?.Current?.Id != HomeRoute.Location) return "not_at_home";
-                view = HomeUI.Read().View;
+                var page = HomeUI.Read();
+                view = page.View;
+                if ((string)request["action"] == "read" && page.HoverHint != null)
+                    receipt["hover_hint"] = page.HoverHint;
             }
             else if (difficulty)
             {
@@ -142,6 +151,13 @@ namespace WhiteDragon.Ledger
 
         private string homeQuoteTarget, homeQuoteToken;
 
+        private static string RequireHomePreview(JObject receipt)
+        {
+            receipt["reason"] = "use_view_token_from_preview";
+            receipt["next_action"] = "preview";
+            return "preview_required";
+        }
+
         private string ActAtHome(string action, JObject request, JObject receipt)
         {
             var page = HomeUI.Read();
@@ -158,7 +174,7 @@ namespace WhiteDragon.Ledger
                 return "previewed";
             }
             if (action == "confirm" && (homeQuoteTarget != target || homeQuoteToken != (string)request["view_token"]))
-                return "preview_required";
+                return RequireHomePreview(receipt);
             homeQuoteToken = homeQuoteTarget = null;
             if (action == "move_storage") return MoveHomeStorage(page, request, receipt);
             string result = page.Act(action, action == "leave" ? "leave" : (string)request["target"]);
