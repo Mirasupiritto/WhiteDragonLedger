@@ -52,7 +52,7 @@
 ## 搬貨、文件與機台
 
 - `scan(target_ids=[...])` 依序讀取各容器的完整成分，可指定 `scanner_id`。機台內容器使用容器自己的 ID。
-- `titrate` 指定試劑、滴管、目標與劑數，可用 `stop_when={"component": 成分ID, "at_most_ml": 毫升數}` 提前停止。回執列出每劑成分變化（µL）與最後的完整掃描。
+- `titrate` 指定試劑、滴管、目標與劑數，可用 `stop_when={"component": 成分ID, "at_most_ml": 毫升數}` 提前停止。每劑等待反應預設 60 秒，慢反應可帶 `wait_seconds=120`。回執列出每劑成分變化（µL）與最後的完整掃描。
 - `pour_batch` 依序處理 `pairs=[{"source_id": 來源ID, "target_id": 目標ID}, ...]`。中斷時核對已完成組數、容器液量及位置；每組的 `filter.removed` 列出濾除成分與毫升數。以上工具都帶當前 `generation` 與 `revision`。需要逐步檢查時仍可使用單步工具。
 - `inspect_item_window(compact=True)` 顯示有貨的槽位及可用控制項，模組槽列名稱，省略便條。
 

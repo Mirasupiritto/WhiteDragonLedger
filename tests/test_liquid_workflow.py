@@ -62,6 +62,39 @@ class LiquidTests(unittest.TestCase):
         self.assertEqual(result["reason"], "stop_when_met")
         self.assertEqual(pour.call_count, 2)
 
+    def test_titrate_slow_reaction(self):
+        for args, deadline, stable_after, expected in [
+            ({}, 60, 45, "completed"),
+            ({}, 60, 90, "stopped"),
+            ({"wait_seconds": 120}, 120, 90, "completed"),
+            ({"wait_seconds": 120}, 120, 150, "stopped"),
+        ]:
+            with self.subTest(args=args, stable_after=stable_after):
+                elapsed = 0
+
+                def sleep(seconds):
+                    nonlocal elapsed
+                    elapsed += seconds
+
+                def scan(*_):
+                    volume = 5000 - min(elapsed, stable_after)
+                    return {"components": [{"id": "base", "ul": volume}]}, None
+
+                replies = [({"vessels": {"2": {"ul": n, "capacity_ul": 5000}}}, None) for n in (5000, 0)]
+                with (patch.object(liquid, "equipment", return_value=({}, self.scanner, None)),
+                      patch.object(liquid, "pour", side_effect=replies),
+                      patch.object(liquid, "scan_one", side_effect=scan),
+                      patch.object(liquid.time, "monotonic", side_effect=lambda: elapsed),
+                      patch.object(liquid.time, "sleep", side_effect=sleep)):
+                    result = self.tool("titrate")(1, 2, 3, 1, "g", 1, **args)
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(elapsed, min(deadline, stable_after + 1))
+                if expected == "stopped":
+                    self.assertEqual(result["reason"], "reaction_timeout")
+
+        with self.assertRaisesRegex(ValueError, "120"):
+            self.tool("titrate")(1, 2, 3, 1, "g", 1, wait_seconds=121)
+
     def test_scan_two_targets(self):
         readings = [{"components": [], "total_ml": n} for n in (2, 7)]
         with patch.object(liquid.ledger, "lookup", return_value={"status":"observed","items":[self.scanner]}), \

@@ -116,12 +116,13 @@ def register(server, folder, database):
 
     @server.tool()
     def titrate(reagent_id: int, dropper_id: int, target_id: int, doses: int, generation: str,
-                revision: int, wait_seconds: float = 30, stop_when: StopWhen | None = None) -> dict:
+                revision: int, wait_seconds: float = 60, stop_when: StopWhen | None = None) -> dict:
         """Add up to doses full droppers. Wait for two equal scans one second apart after each dose.
+        Set wait_seconds per reaction (default 60 seconds, maximum 120).
         stop_when uses a component ID and at_most_ml. Inspect completed doses and loaded dropper on failure."""
         ids = [reagent_id, dropper_id, target_id]
-        if min(ids) < 1 or len(set(ids)) != 3 or doses < 1 or not 0 < wait_seconds <= 30:
-            raise ValueError("Use three distinct positive IDs, positive doses and 0 < wait_seconds <= 30")
+        if min(ids) < 1 or len(set(ids)) != 3 or doses < 1 or not 0 < wait_seconds <= 120:
+            raise ValueError("Use three distinct positive IDs, positive doses and 0 < wait_seconds <= 120")
         flow = Flow(folder, generation, revision)
         items, scanner, error = equipment(folder, database, flow, None)
         history = []
