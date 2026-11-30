@@ -65,6 +65,7 @@ TOOL_MUTATION_RULES = {
     "inspect_item_window": lambda args: bool(args.get("open_if_closed", False)),
     "wait_for_opening": True,
     "chem_finish": True,
+    "scan": True,
     "wild_network": lambda args: args.get("mode", "read") != "read",
     "bargain": lambda args: args.get("mode", "read") != "read",
 }

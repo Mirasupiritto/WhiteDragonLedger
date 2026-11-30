@@ -477,6 +477,9 @@ def run_chem_finish(folder, database, vessel_id, recipe_id, generation, revision
 
 
 def register(server, folder, database):
+    from liquid_workflow import register as register_liquids
+    register_liquids(server, folder, database)
+
     @server.tool()
     def chem_finish(vessel_id: int, recipe_id: str, generation: str, revision: int,
                     quantity: int | None = None, stash_ids: list[int] | None = None,
