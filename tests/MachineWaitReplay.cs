@@ -50,6 +50,24 @@ namespace WhiteDragon.Ledger
             plate.contentWindow.visible=false;
             Tick();
             Expect((string)Result(file)["status"]=="window_closed","window closed during wait");
+            var bay = Item(8112,"machine_bay",0);
+            var grid = new GameGridInventory(6,8) { owner=bay };
+            bay.contentWindow = new PixelWindow { childElement=grid };
+            plate.To(grid);
+            var inspect = new JObject { ["owner_id"]=LocalId(plate), ["action"]="inspect_window", ["open_if_closed"]=true };
+            var reply = new JObject();
+            Expect(WorkstationAction(inspect,reply)=="observed" && plate.contentWindow.IsVisible() &&
+                (int)reply["window"]["location"]["containers"][0]["owner_id"]==LocalId(bay),"open heater inside machine bay");
+            vessel.To(container);
+            file=Start("current_c",45);
+            Expect((string)Result(file)["status"]=="threshold_reached" && (double)Result(file)["value"]==46,
+                "read vessel temperature inside machine bay");
+            file=Start("current_c",55);
+            bay.To(EmporiumEntry.Instance.frontInvinvElement);
+            Tick();
+            Expect((string)Result(file)["status"]=="owner_changed" &&
+                WorkstationAction(inspect,new JObject())=="owner_unavailable","watch stops when bay leaves stock");
+            bay.To(null);
             plate.To(null);
             MachineHelper.chemistrySlots=null;
         }

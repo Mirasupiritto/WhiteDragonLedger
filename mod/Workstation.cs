@@ -219,8 +219,7 @@ namespace WhiteDragon.Ledger
         }
 
         private bool CanInteractWithStock(GameItem owner) =>
-            phase == "OPEN" && GeneralHelper.IsItemEffectivelyOwned(owner) &&
-            (owner.parentInventory == EmporiumEntry.Instance.invElement || owner.parentInventory == EmporiumEntry.Instance.showcaseElement) &&
+            phase == "OPEN" && MachineInStock(owner) &&
             order == null && staged == null && stagedBundle.Count == 0 &&
             PlayerStore.Instance.lockAllFlag == 0 && PlayerStore.Instance.lockAllInventoryFlag == 0 &&
             !Interactable.isPaused && GenericConfirmationUIManager.Instance?.panel?.activeInHierarchy != true;
