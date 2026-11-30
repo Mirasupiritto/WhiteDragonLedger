@@ -26,7 +26,7 @@ EXPECTED_TOOL_NAMES = {
     "scratch_card", "feedback_box", "starting_difficulty", "starting_perks",
     "get_specializations", "choose_specialization", "shop_activity", "travel_menu", "explore", "night_shop", "home",
     # chem_workflow
-    "chem_finish", "scan", "titrate",
+    "chem_finish", "scan", "titrate", "pour_batch",
     # trade_tools
     "report_client", "bargain", "get_shop_updates", "get_trade_context",
     "wait_for_shop_event", "get_shop_state", "trade_batch", "confirm_trade", "appraisal_inspect", "submit_appraisal",

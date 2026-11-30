@@ -17,6 +17,25 @@ class LiquidTests(unittest.TestCase):
     def tool(self, name):
         return self.server._tool_manager.get_tool(name).fn
 
+    def test_filtered_batch(self):
+        loss = {"removed":[{"id":"protein","ml":0.5}]}
+        calls = []
+        def command(flow, action, **args):
+            calls.append(args["mode"])
+            if args["mode"] == "preview":
+                plan = {"operation":"pour"}
+                if args["target_id"] == 3:
+                    plan["filter"] = loss
+                return {"status":"preview","use_token":"p","plan":plan,"vessels":{"3":{"ul":0}}}
+            return {"status":"transferred","source_change_ul":-1000,"target_change_ul":500,
+                    "vessels":{"3":{"ul":500}}}
+        with patch.object(liquid.Flow,"command",command):
+            result = self.tool("pour_batch")([liquid.PourPair(source_id=1,target_id=i) for i in (2,3)],"g",1)
+        self.assertEqual(result["completed_count"], 2)
+        self.assertEqual(result["completed"][1]["filter"]["removed"], loss["removed"])
+        self.assertEqual(result["vessels"]["3"]["ul"], 500)
+        self.assertEqual(calls, ["preview","apply"] * 2)
+
     def test_occupied_dropper_stops_before_apply(self):
         state = {"1":{"ul":5000}, "2":{"dropper":True,"ul":10,"capacity_ul":1000},
                  "3":{"ul":2000,"capacity_ul":5000}}

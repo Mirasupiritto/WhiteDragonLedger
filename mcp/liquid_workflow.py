@@ -4,6 +4,11 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 
+class PourPair(BaseModel):
+    source_id: int = Field(gt=0, strict=True)
+    target_id: int = Field(gt=0, strict=True)
+
+
 class StopWhen(BaseModel):
     component: str = Field(min_length=1)
     at_most_ml: float = Field(ge=0, allow_inf_nan=False)
@@ -84,6 +89,30 @@ def register(server, folder, database):
                                  results=results, next_tool="item_menu")
             results.append({"target_id": target, "scan": reading})
         return {"status": "completed", "results": results, "revision": flow.rev}
+
+    @server.tool()
+    def pour_batch(pairs: list[PourPair], generation: str, revision: int) -> dict:
+        """Preview and apply ordered container pours. Reports confirmed pairs, filter losses and vessel volumes.
+        A changing reaction plan is retried for up to 30 seconds. Use water_use for faucet or drain."""
+        if not pairs or any(p.source_id == p.target_id for p in pairs):
+            raise ValueError("Provide distinct source and target IDs for every pour")
+        ids = list(dict.fromkeys(i for p in pairs for i in (p.source_id, p.target_id)))
+        flow = Flow(folder, generation, revision)
+        completed = []
+        vessels = {}
+        for pair in pairs:
+            reply, error = pour(flow, pair.source_id, pair.target_id, ids)
+            vessels = reply.get("vessels", vessels)
+            if error:
+                return flow.stop("pour", error, pair=pair.model_dump(), completed=completed,
+                                 completed_count=len(completed), vessels=vessels, next_tool="water_use")
+            result = dict(pair.model_dump(), source_change_ul=reply["source_change_ul"],
+                          target_change_ul=reply["target_change_ul"])
+            if "filter" in reply:
+                result["filter"] = reply["filter"]
+            completed.append(result)
+        return {"status":"completed", "completed":completed, "completed_count":len(completed),
+                "vessels":vessels, "revision":flow.rev}
 
     @server.tool()
     def titrate(reagent_id: int, dropper_id: int, target_id: int, doses: int, generation: str,
