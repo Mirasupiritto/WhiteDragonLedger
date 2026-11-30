@@ -12,6 +12,7 @@ namespace WhiteDragon.Ledger
         private sealed class WindowRead
         {
             public PixelWindow Window;
+            public bool Compact;
             public string Token;
             public JObject View = new JObject();
             public Dictionary<string, PixelElement> Controls = new Dictionary<string, PixelElement>();
@@ -201,7 +202,32 @@ namespace WhiteDragon.Ledger
             return ((JArray)read.View["controls"]).Where(row => (string)row["type"] != "progress" && (string)row["type"] != "text");
         }
 
-        private void PublishWindow(int id, WindowRead read, JObject receipt, WindowRead previous = null)
+        private static JObject CompactWindow(JObject view)
+        {
+            var result = (JObject)view.DeepClone();
+            var controls = new JArray();
+            foreach (JObject row in (JArray)result["controls"])
+            {
+                if ((string)row["type"] == "slot")
+                {
+                    var items = (JArray)row["items"];
+                    foreach (var note in items.Where(i => (string)i["kind"] == "postit").ToList()) note.Remove();
+                    if (!items.HasValues || (string)row["role"] == "note") continue;
+                    if ((string)row["role"] == "module" || (string)row["role"] == "modules")
+                    {
+                        controls.Add(new JObject { ["control"]=row["control"], ["role"]=row["role"],
+                            ["modules"]=new JArray(items.Select(i => (string)i["name"])) });
+                        continue;
+                    }
+                }
+                else if ((bool?)row["enabled"] != true) continue;
+                controls.Add(row);
+            }
+            result["controls"] = controls;
+            return result;
+        }
+
+        private void PublishWindow(int id, WindowRead read, JObject receipt, WindowRead previous = null, bool compact = false)
         {
             workstations.TryGetValue(id,out var cached);
             bool reusable=cached!=null && cached.Window==read.Window && JToken.DeepEquals(cached.View["location"],read.View["location"]) &&
@@ -210,10 +236,11 @@ namespace WhiteDragon.Ledger
             read.Token = reusable ? cached.Token : Guid.NewGuid().ToString("N");
             workstations[id] = read;
             receipt["window_token"] = read.Token;
-            if (previous == null) receipt["window"] = read.View;
+            var view = compact ? CompactWindow(read.View) : read.View;
+            if (previous == null) receipt["window"] = view;
             else
             {
-                var delta = WindowChanges(previous.View, read.View);
+                var delta = WindowChanges(compact ? CompactWindow(previous.View) : previous.View, view);
                 if (delta.HasValues) receipt["window_delta"] = delta;
             }
         }
@@ -339,8 +366,9 @@ namespace WhiteDragon.Ledger
 
         private string InspectWorkstation(int id, WindowRead read, WindowRead prior, JObject request, JObject receipt)
         {
-            bool continueView = prior != null && prior.Token == (string)request["since_token"];
-            PublishWindow(id, read, receipt, continueView ? prior : null);
+            read.Compact = (bool?)request["compact"] == true;
+            bool continueView = prior != null && read.Compact == prior.Compact && prior.Token == (string)request["since_token"];
+            PublishWindow(id, read, receipt, continueView ? prior : null, read.Compact);
             return "observed";
         }
 

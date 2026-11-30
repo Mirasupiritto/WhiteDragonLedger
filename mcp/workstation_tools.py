@@ -72,12 +72,12 @@ def register(server, folder):
 
     @server.tool()
     def inspect_item_window(owner_id: int | str, generation: str, revision: int, open_if_closed: bool = False,
-                            since_token: str | None = None) -> dict:
+                            since_token: str | None = None, compact: bool = False) -> dict:
         """Inspect an owned inventory/showcase item, or a directly held owned back-counter item after closing.
         For a machine inside an owned machine bay in inventory or showcase, use the machine's own ID.
         In AI Emporium home, pass the open home: owner_id from home().view.storage with the scene session as generation.
         Pass the local ID of the item itself as owner_id (never 0, the area or save_id). Pass open_if_closed=True to open and read during a visit, including a move-locked machine. An opening block includes reason and retry_when. Slot items include save_id for matching night loot.
-        Read a document by its own ID, including inside an open archive. PaperUI books return currently generated pages and restore the original page or close a temporary reader. window.document contains original pages, text, structured terms, or a reason (image_only_guide for image pages). Other windows return visible slots, text and controls (single-item slots report accepts="one_item"; chem_finisher reports recipe_id and button actions configure/output; evaporator reports battery energy, container liquid summary, and distillate_capture status). Pass the last token as since_token for changes only."""
+        Use compact=True for populated slots and enabled controls, with module names only and postits omitted. Read a document by its own ID, including inside an open archive. PaperUI books return currently generated pages and restore the original page or close a temporary reader. window.document contains original pages, text, structured terms, or a reason (image_only_guide for image pages). Other windows return visible slots, text and controls (single-item slots report accepts="one_item"; chem_finisher reports recipe_id and button actions configure/output; evaporator reports battery energy, container liquid summary, and distillate_capture status). Pass the last token as since_token for changes only."""
         if isinstance(owner_id, str) and owner_id.startswith("home:"):
             import journey
             from scene import read_scene
@@ -90,7 +90,8 @@ def register(server, folder):
             window = result.pop("view").get("storage", {}).get(owner_id)
             return {**result, "status": "observed" if window else "window_closed", "window": window}
         return counter.command(folder, "inspect_window", generation, revision, owner_id=owner_id,
-                               open_if_closed=open_if_closed, since_token=since_token, read_id=uuid4().hex)
+                               open_if_closed=open_if_closed, since_token=since_token, read_id=uuid4().hex,
+                               **({"compact": True} if compact else {}))
 
     @server.tool()
     def inspect_archive(generation: str, revision: int, mode: Literal["read", "open", "close"] = "read",

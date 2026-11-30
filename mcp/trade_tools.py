@@ -190,11 +190,11 @@ class Updates:
         self.cursor = None
         self.state = state if state is not None else ServerState()
 
-    def report(self, since=None, full=False):
+    def report(self, since=None, full=False, summary=False):
         with self.state.lock:
-            return self._report_locked(since=since, full=full)
+            return self._report_locked(since=since, full=full, summary=summary)
 
-    def _report_locked(self, since=None, full=False):
+    def _report_locked(self, since=None, full=False, summary=False):
         view = shopdesk.published(self.folder)
         if view["status"] != "observed":
             return view
@@ -226,7 +226,17 @@ class Updates:
             result = dict(status="observed", slot=head["slot"], generation=gen, revision=rev,
                           cursor=token, load_scans=head["load_scans"])
             if full or base is None or base > rev:
-                result.update(mode="baseline", fields=fields, items=book_history.snapshot(db, gen, rev))
+                items = book_history.snapshot(db, gen, rev)
+                if summary and not full:
+                    by_area = {}
+                    for item in items:
+                        area = item["area"]
+                        by_area[area] = by_area.get(area, 0) + 1
+                    result.update(mode="baseline_summary", day=fields["day"], cash=fields["cash"],
+                                  area_counts=by_area, contraband_count=sum(bool(i.get("contraband")) for i in items),
+                                  stolen_count=sum(bool(i.get("stolen")) for i in items))
+                else:
+                    result.update(mode="baseline", fields=fields, items=items)
                 if previous and base is None:
                     result["reason"] = "cursor_reset"
             else:
@@ -305,10 +315,10 @@ def register(server, folder, database, *, appraisal_assist: bool | None = None):
         return result
 
     @server.tool()
-    def get_shop_updates(since: str | None = None, full: bool = False) -> dict:
-        """Start with a baseline, then return changed fields, item upserts/removals and shutter checkpoints.
+    def get_shop_updates(since: str | None = None, full: bool = False, summary: bool = True) -> dict:
+        """Start with counts, day and cash. Use full=True for complete stock. Subsequent deltas return changed fields, item upserts/removals and shutter checkpoints.
         Save the returned cursor for explicit replay. Mutations on this connection also receive deltas."""
-        return tracker.report(since, full)
+        return tracker.report(since, full, summary=summary)
 
     @server.tool()
     def get_trade_context(verbose: bool = False, include_descriptions: bool = False) -> dict:

@@ -65,6 +65,9 @@ TOOL_MUTATION_RULES = {
     "inspect_item_window": lambda args: bool(args.get("open_if_closed", False)),
     "wait_for_opening": True,
     "chem_finish": True,
+    "scan": True,
+    "titrate": True,
+    "pour_batch": True,
     "wild_network": lambda args: args.get("mode", "read") != "read",
     "bargain": lambda args: args.get("mode", "read") != "read",
 }
@@ -234,7 +237,7 @@ class SceneServer(FastMCP):
         with self.state.lock:
             args = arguments or {}
             previous = args.get("since") or self.updates.cursor
-            result = self.updates.report(**args)
+            result = self.updates.report(**{"summary": True, **args})
             return attach_arrivals(self.folder, previous, result)
 
     async def call_tool(self, name, arguments):

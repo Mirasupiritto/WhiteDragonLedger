@@ -78,6 +78,14 @@ namespace WhiteDragon.Ledger {
                 (int)reply["window"]["controls"][0]["capacity"]["w"]==4 &&
                 (int)reply["window"]["controls"][0]["capacity"]["free_cells"]==12,
                 "native open and full controls with slot capacity");
+            var note = Item(8821,"postit",0);
+            note.To(input);
+            request["compact"]=true;
+            var small = new JObject();
+            Expect(WorkstationAction(request,small)=="observed" && small["window"]["controls"].Count()==1 &&
+                (string)small["window"]["controls"][0]["label"]=="Start","compact hides postit, empty slots and progress");
+            request.Remove("compact");
+            note.To(null);
             var store=PlayerStore.Instance;
             var previousClient=store.currentClientInstance;
             store.currentClientInstance=new StoreClientInstance();

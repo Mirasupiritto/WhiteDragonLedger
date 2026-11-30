@@ -42,6 +42,19 @@ class TradeTools(unittest.TestCase):
         self.write(f"desk-{self.generation}.json", self.view)
         self.write("scene.json",dict(status="ready",location="pawnshop",slot=4,session="test",revision=1))
 
+    def test_summary_baseline_keeps_delta(self):
+        row = dict(self.bottle, area="inventory", stolen=True, contraband=True)
+        self.publish(1,"MORNING",dict(op="baseline",items=[row]))
+        tracker = trade_tools.Updates(self.folder,self.db)
+        summary = tracker.report(summary=True)
+        self.assertEqual(summary["area_counts"], {"inventory":1})
+        self.assertEqual((summary["contraband_count"],summary["stolen_count"]), (1,1))
+        self.assertNotIn("items", summary)
+        self.assertNotIn("fields", summary)
+        self.assertEqual(tracker.report(full=True, summary=True)["items"], [row])
+        self.publish(2,"OPEN",dict(op="delta",upsert=[],remove=[row["id"]]))
+        self.assertEqual(tracker.report(since=summary["cursor"],summary=True)["remove"], [row["id"]])
+
     def test_group_bargain_percentages(self):
         options = [dict(type="BuyingDiscount", percent=p, uses_roll=True, crime=False, reputation_faction="FACTION_LOWER_LEVEL",
                         leave_chance=leave, success_chance=success, offer_price_factors=dict(buy=buy, sell=1),
@@ -236,7 +249,9 @@ class TradeTools(unittest.TestCase):
                     self.assertEqual(again["command_id"],first["command_id"])
                     self.assertFalse(inbox.exists())
 
-                await call("get_shop_updates")
+                first = await call("get_shop_updates")
+                self.assertEqual(first["mode"], "baseline_summary")
+                self.assertNotIn("items", first)
                 self.counter.update(dialogue_protocol=1,night_bill_protocol=1,page="manual",stage="advance_required")
                 event=dict(op="delta",upsert=[],remove=[])
                 self.publish(2,"OPEN",event)
