@@ -97,7 +97,8 @@ class M3StructureTests(unittest.IsolatedAsyncioTestCase):
         lines = [{"speaker": speaker, "text": text} for speaker, text in
                  [("旁白", "門開了。"), ("DeepSeek", "進來吧。"), ("你", "好。")]]
         button = {"id": "ds_continue", "mode": "act", "available": True}
-        chapters = [{"panel": "ds_chapter", "dialogue": line, "actions": [button]} for line in lines]
+        chapters = [{"panel": "ds_chapter", "window_id": 10 + i, "dialogue": line, "actions": [button]}
+                    for i, line in enumerate(lines)]
         choice = {"panel": "ds_choices", "actions": [{"mode": "choose", "id": "0", "available": True}]}
 
         def page(view, index):
@@ -136,7 +137,10 @@ class M3StructureTests(unittest.IsolatedAsyncioTestCase):
                     return submitted
                 # First press reveals the complete line. Only the second press changes pages.
                 stage = 0 if stuck else min(max(len(clicks) - 1, 0), 2)
-                return page([chapters[0], chapters[1], choice][stage], len(clicks))
+                view = [chapters[0], chapters[1], choice][stage]
+                if not clicks:
+                    view = dict(view, dialogue=dict(lines[0], text="門"))
+                return page(view, len(clicks))
 
             with patch("journey.command", side_effect=typewriter), patch("journey.time.sleep", side_effect=sleep), \
                     patch("journey.time.monotonic", side_effect=lambda: elapsed):
