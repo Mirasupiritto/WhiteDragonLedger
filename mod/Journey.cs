@@ -41,7 +41,7 @@ namespace WhiteDragon.Ledger
             bool choosing = tool == "specializations" && sceneStatus == SpecializationPicker && NewGameSpecializationUI.IsOpen;
             bool perks = tool == "starting_perks" && sceneStatus == PerkPicker && NewGamePerksUI.IsOpen;
             bool difficulty = tool == "starting_difficulty" && sceneStatus == DifficultyPicker && NewGameDifficultyUI.IsOpen;
-            var unavailable = ResolveJourneyView(tool, request, choosing, perks, difficulty, out var view, out var card, out var night);
+            var unavailable = ResolveJourneyView(tool, request, receipt, choosing, perks, difficulty, out var view, out var card, out var night);
             if (unavailable != null) return unavailable;
 
             if (action == "read")
@@ -75,7 +75,7 @@ namespace WhiteDragon.Ledger
             return ActInShop(action, view, request, receipt);
         }
 
-        private string ResolveJourneyView(string tool, JObject request, bool choosing, bool perks, bool difficulty,
+        private string ResolveJourneyView(string tool, JObject request, JObject receipt, bool choosing, bool perks, bool difficulty,
             out JObject view, out GameItem card, out NightInventory night)
         {
             view = null;
@@ -95,7 +95,10 @@ namespace WhiteDragon.Ledger
                 if (!HomeRoute.Loaded) return "mod_not_loaded";
                 if (!HomeRoute.Enabled) return "compat_disabled";
                 if (sceneStatus != "ready" || MapUIManager.Instance?.Current?.Id != HomeRoute.Location) return "not_at_home";
-                view = HomeUI.Read().View;
+                var page = HomeUI.Read();
+                view = page.View;
+                if ((string)request["action"] == "read" && page.HoverHint != null)
+                    receipt["hover_hint"] = page.HoverHint;
             }
             else if (difficulty)
             {

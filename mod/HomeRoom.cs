@@ -51,7 +51,7 @@ namespace WhiteDragon.Ledger
             var bounds = background.bounds;
             var tooltip = surface.Find("ObjectName/Text")?.GetComponent<TMP_Text>();
             if (tooltip != null && tooltip.isActiveAndEnabled && !string.IsNullOrWhiteSpace(tooltip.text))
-                AddPoint(page, surface, "hovered", tooltip.text, Input.mousePosition);
+                page.HoverHint = tooltip.text;
             foreach (var spot in Points.Where(p => p.room == room))
             {
                 var world = new Vector3(Mathf.Lerp(bounds.min.x, bounds.max.x, spot.x / 1920f),

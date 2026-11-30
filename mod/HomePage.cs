@@ -6,6 +6,7 @@ namespace WhiteDragon.Ledger
 {
     internal sealed class HomePage
     {
+        internal string HoverHint;
         internal readonly JObject View = new JObject { ["location"] = HomeRoute.Location, ["actions"] = new JArray() };
         internal readonly Dictionary<string, GameInventory> Grids = new Dictionary<string, GameInventory>();
         private readonly Dictionary<string, Action> callbacks = new Dictionary<string, Action>();

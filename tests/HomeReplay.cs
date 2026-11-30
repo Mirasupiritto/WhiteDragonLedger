@@ -86,6 +86,7 @@ namespace WhiteDragon.Ledger
                 HomeUI.page.Add(mode, mode, "visible", true, () => clicked = true);
                 var read = JourneyRequest("home");
                 Expect(ActOnJourney(read, receipt) == "observed", "AC2 read " + mode);
+                if (mode == "act") HomeUI.page.HoverHint = "桌上的便条";
                 read["action"] = mode;
                 read["target"] = mode;
                 read["view_token"] = receipt["view_token"];
