@@ -51,6 +51,8 @@
 
 ## 搬貨、文件與機台
 
+- 機台可留在主庫存或展示櫃內的機器區（含擴建）操作。用機台自己的 ID 開窗，從視窗回執取按鈕和槽位，也可以直接控溫或等候讀數。
+
 - 卡槽或物品右鍵回執若有 `removal.reason="module_stuck"`，保持機台視窗開在該槽。找到自有的普通或進階模組拆卸器，用拆卸器自己的編號讀 `item_menu`，再用它的 `menu_token` 選 `use`，以 `removal.target_id` 指定卡片（普通型要有剩餘次數）。回執的 `module_stuck=false` 表示卡已鬆開；重讀機台槽位，用新的 `window_token` 取回庫存。
 - `find_stock` 會列出自有儲物艙的貨；化學產品有純度時可看 `purity` 和 `grade`。遇 `access="direct_sale"` 可從暗格直接出貨。查貨時若有 `container_path`，按列出的順序從外包找到內包，`parent_id` 是直接裝著該件貨的包。包內貨的 `area` 跟隨整包；`unpack_first` 要先取出，`container_locked` 先核對容器狀態，直接出貨前再看實際位置。
 - 用 `move_items` 同批處理相同 `source`、`destination` 的貨，逐件核對 `status`、`actual_area`、`from_container` 和堆疊的 `observed_quantity`。`source`／`destination` 也支援 `"bay:<owner_id>"` 與所有可開啟的儲物容器（如走私艙與化學師儲藏區 `storage_bay_chem`）互搬、與 `hidden` 互搬或送交櫃檯 `back`（`bay → back` 須帶 `visit`；被容器拒收會回 `rejected_by_container`，且違禁品只有放在走私艙 `smuggler_bay`／`smuggler_bay_mini` 才算藏好），以及 `destination="trash"` 丟進垃圾桶（`IMPORTANT_TAG` 與核廢料會被拒絕；過夜前可用 `source="trash"` 撿回 `inventory`）。單件空間不足時會列入 `skipped_ids` 並繼續試後面的貨；其他阻礙仍會停下。若回 `already_in_destination`，該件已在目標位置；遇換客停下先查當前狀態再處理 `not_attempted`。遇 `no_space` 或 `showcase_full`，比對物品尺寸、可旋轉性與 `largest_free`；必要時用 `sort_inventory` 整理主庫存，若回 `external_sorter_active`，或搬貨回 `suggest="ask_player_to_sort"`，請玩家用回執指名的整理模組整理主庫存，再重讀容量與位置。
@@ -94,9 +96,9 @@
 
 - 啟用「AI 商棧住處相容」並載入「AI 商棧：可能是熟客」。未載入時 `home()` 回 `mod_not_loaded`，設定關閉時回 `compat_disabled`。
 - 在 `travel_menu` 選可用的 `ai_emporium_deepseek_home` 可直接前往住處。從夜店返程則先讀 `explore`，結清議價或待確認交易，再用 `mode="return"`。若回 `route_choice`，用回執憑證呼叫 `explore(mode="route", target="home")`；也可選 `store` 或 `cancel`。在 `get_scene` 確認住處地點後呼叫 `home()`。
-- `home()` 讀取目前方向、可到達地點、房內互動位置和當頁台詞。從 `actions` 取用顯示的 `mode` 及 `id`（傳給 `target`），並帶同頁的 `session`、`revision`、`view_token`。操作後重讀；`ending_choice` 標示結局選項頁，`leave` 可能先開離家對話。
+- `home()` 讀取目前方向、可到達地點、房內互動位置和當頁台詞。從 `actions` 取用顯示的 `mode` 及 `id`（傳給 `target`），並帶同頁的 `session`、`revision`、`view_token`。一般劇情選項直接用 `choose`。滑鼠的 `hover_hint` 僅供辨認物件。操作後重讀；`ending_choice` 標示結局選項頁，`leave` 可能先開離家對話。
 - 桌餐透過用餐選項攝入；打包帶回店的家常菜、便當用 `item_menu` 的 `activate`。回執的 `meal` 分開列桌餐、打包餐的當日紀錄，以及今日和次日的熱飯勁。打開住處收納架後，在 `home().view.storage` 取視窗及格子編號。用 `inspect_item_window` 讀 `home:` 視窗；`move_items` 的來源和目的地都用當頁格子編號，物品用格內的 ID，`generation` 填當次 `session`，並帶 `revision` 與 `view_token`。
-- 從家中的建設按鈕選住房升級，讀 `housing` 的報價、進度及說明。房契與房貸依當頁台詞回報。遇到 `preview` 操作，先讀 `preview`，同意後以相同 `target` 和新 `view_token` 呼叫 `confirm`；若遊戲接著顯示正式付款頁，以新頁報價再確認。
+- 從家中的建設按鈕選住房升級，讀 `housing` 的報價、進度及說明。房契與房貸依當頁台詞回報。金錢、合約、結局與未辨識頁面按回執的 `preview_reason` 先預覽。同意條款後，用相同 `target` 和 **`preview` 回執裡的 `view_token`** 直接呼叫 `confirm`。中途重讀畫面後須重新預覽；若遊戲接著顯示正式付款頁，以新頁報價再確認。
 
 ## 人脈、聲望與服務
 

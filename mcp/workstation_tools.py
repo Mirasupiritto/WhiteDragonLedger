@@ -74,6 +74,7 @@ def register(server, folder):
     def inspect_item_window(owner_id: int | str, generation: str, revision: int, open_if_closed: bool = False,
                             since_token: str | None = None) -> dict:
         """Inspect an owned inventory/showcase item, or a directly held owned back-counter item after closing.
+        For a machine inside an owned machine bay in inventory or showcase, use the machine's own ID.
         In AI Emporium home, pass the open home: owner_id from home().view.storage with the scene session as generation.
         Pass the local ID of the item itself as owner_id (never 0, the area or save_id). Pass open_if_closed=True to open and read during a visit, including a move-locked machine. An opening block includes reason and retry_when. Slot items include save_id for matching night loot.
         Read a document by its own ID, including inside an open archive. PaperUI books return currently generated pages and restore the original page or close a temporary reader. window.document contains original pages, text, structured terms, or a reason (image_only_guide for image pages). Other windows return visible slots, text and controls (single-item slots report accepts="one_item"; chem_finisher reports recipe_id and button actions configure/output; evaporator reports battery energy, container liquid summary, and distillate_capture status). Pass the last token as since_token for changes only."""
@@ -113,7 +114,7 @@ def register(server, folder):
     @server.tool()
     def transfer_slot_items(owner_id: int, control: str, window_token: str, item_ids: list[int],
                             source: Literal["inventory", "showcase", "slot"], generation: str, revision: int) -> dict:
-        """Transfer one batch to/from the same visible storage control. Inspect each result for partial or skipped moves."""
+        """Transfer one batch to/from the same visible storage control, including machines in a machine bay. Inspect each result for partial or skipped moves."""
         if not item_ids or any(i < 1 for i in item_ids) or len(set(item_ids)) != len(item_ids):
             raise ValueError("Provide a nonempty list of distinct positive item IDs")
         return counter.command(folder, "transfer_slots", generation, revision, owner_id=owner_id, control=control,
@@ -132,7 +133,7 @@ def register(server, folder):
     @server.tool()
     def press_machine_button(owner_id: int, control: str, label: str, window_token: str,
                              generation: str, revision: int, tab_index: int | None=None, quantity: int | None=None) -> dict:
-        """For a tabs control pass its zero-based tab_index and exact page caption as label. Press one visible enabled machinery button by observed label and token. May consume supplies or start production.
+        """For a tabs control pass its zero-based tab_index and exact page caption as label. Machines can stay in an owned machine bay. Press one visible enabled machinery button by observed label and token. May consume supplies or start production.
         For upgraded heating plate +/- buttons, quantity (1..64) reports pressed and final target_c; stops at the native limit.
         For chemical finisher output, quantity (1..64) reports produced, purity, grade, and a stop reason. Selecting a recipe in the chemical_finisher panel exposes recipe_id on each button. Returns changed controls."""
         return counter.command(folder, "press_control", generation, revision, owner_id=owner_id, control=control,
@@ -143,7 +144,7 @@ def register(server, folder):
     def control_heat(mode: Literal["start", "status", "stop"], owner_id: int | None=None, vessel_id: int | None=None,
                      min_c: int | None=None, max_c: int | None=None, seconds: int | None=None,
                      generation: str | None=None, revision: int | None=None, run_id: str | None=None) -> dict:
-        """Start one background heating run from an open plate window. Pass plate/bottle IDs, range (26..160 C),
+        """Start one background heating run from an open plate window, including inside a machine bay. Pass plate/bottle IDs, range (26..160 C),
         duration in real seconds from start, generation and revision. The start receipt returns immediately.
         Use status for a live sample, stop with the returned run_id. To repeat an identical finished run pass
         its run_id on the new start. Shop deltas report completion. Native heat steps may overshoot in low/off mode.
@@ -170,7 +171,7 @@ def register(server, folder):
     @server.tool()
     async def wait_for_machine(owner_id: int, generation: str, revision: int, control: str, threshold: float,
                                direction: Literal["at_least", "at_most"]="at_least", timeout: float=10) -> dict:
-        """Watch an open owned machine until its reading reaches the threshold or times out (0..60 real seconds).
+        """Watch an open owned machine, including one in a machine bay, until its reading reaches the threshold or times out (0..60 real seconds).
         Use current_c for a heating plate with a vessel, or a visible progress control path from inspect_item_window.
         The final receipt gives the observed value and elapsed_ms. The machine keeps running."""
         return await asyncio.to_thread(wait_machine, folder, owner_id, generation, revision, control, direction, threshold, timeout)
