@@ -61,6 +61,16 @@ namespace WhiteDragon.Ledger
                 else if (window.id == "ds_chapter" && HomeHousing.Document(window) is JObject doc) page.View["housing"] = doc;
                 page.View["text"] = new JArray(body.GetComponentsInChildren<TMP_Text>()
                     .Where(t => t.isActiveAndEnabled && !string.IsNullOrWhiteSpace(t.text)).Select(t => t.text));
+                if (window.id == "ds_chapter")
+                {
+                    var speaker = plate?.Find("Speaker")?.GetComponent<TMP_Text>();
+                    var dialogue = plate == null
+                        ? body.GetComponentsInChildren<TMP_Text>().FirstOrDefault(t => t.isActiveAndEnabled &&
+                            t.GetComponentInParent<Button>() == null && !string.IsNullOrWhiteSpace(t.text))
+                        : plate.Find("Dialogue")?.GetComponent<TMP_Text>();
+                    if (!string.IsNullOrWhiteSpace(dialogue?.text))
+                        page.View["dialogue"] = new JObject { ["speaker"]=speaker?.text, ["text"]=dialogue.text };
+                }
                 var buttons = body.GetComponentsInChildren<Button>();
                 bool choice = window.id == "ds_choices";
                 page.View["story_branch"] = choice;

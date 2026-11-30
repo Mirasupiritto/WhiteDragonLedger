@@ -90,6 +90,51 @@ class M3StructureTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("description", detailed[0])
             self.assertNotIn("description", rows[-1])
 
+    def test_home_advance_reads_three_lines_and_stops_at_choice(self):
+        server = scene_server.SceneServer(Path("."))
+        journey.register(server, Path("."))
+        home = server._tool_manager.get_tool("home").fn
+        lines = [{"speaker": speaker, "text": text} for speaker, text in
+                 [("旁白", "門開了。"), ("DeepSeek", "進來吧。"), ("你", "好。")]]
+        button = {"id": "ds_continue", "mode": "act", "available": True}
+        chapters = [{"panel": "ds_chapter", "dialogue": line, "actions": [button]} for line in lines]
+        choice = {"panel": "ds_choices", "actions": [{"mode": "choose", "id": "0", "available": True}]}
+
+        def page(view, index):
+            return dict(status="observed", session="s", revision=1, view_token=str(index), view=view)
+
+        for mode in ("advance", "act", "go"):
+            replies = []
+            submitted = {"status": "action_submitted"}
+            if mode != "advance":
+                replies.append(submitted)
+            for index, view in enumerate(chapters):
+                replies.extend([page(view, index), submitted])
+            replies.append(page(choice, 3))
+            with patch("journey.command", side_effect=replies) as command:
+                result = home(mode=mode, session="s", revision=1, view_token="0", then_advance=mode != "advance")
+            self.assertEqual((result["lines"], result["view"], result["view_token"]), (lines, choice, "3"))
+            self.assertEqual(result["stopped_at"], "choice")
+            clicks = [c for c in command.call_args_list if c.kwargs.get("target") == "ds_continue"]
+            self.assertEqual([c.args[-1] for c in clicks], ["0", "1", "2"])
+
+        for flags in ({"ending_choice": True}, {"preview_reason": "housing_terms"}):
+            with patch("journey.command", return_value=page(dict(chapters[0], **flags), 0)) as command:
+                self.assertEqual(home(mode="advance")["stopped_at"], "decision_required")
+                self.assertEqual(command.call_count, 1)
+
+        with patch("journey.command", side_effect=[page(chapters[0], 0), submitted, page(chapters[0], 1)]):
+            result = home(mode="advance")
+            self.assertEqual((result["stopped_at"], result["lines"]), ("unchanged", lines[:1]))
+
+        replies = []
+        for i in range(30):
+            replies.extend([page(dict(chapters[0], window_id=i), i), submitted])
+        replies.append(page(dict(chapters[0], window_id=30), 30))
+        with patch("journey.command", side_effect=replies):
+            result = home(mode="advance")
+            self.assertEqual((result["stopped_at"], len(result["lines"]), result["view_token"]), ("line_limit", 30, "30"))
+
     def test_home_optional_mod_status_outside_home(self):
         for flags, expected in (
             ({"ai_emporium_loaded": False}, "mod_not_loaded"),

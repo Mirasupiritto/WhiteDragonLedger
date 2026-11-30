@@ -52,6 +52,44 @@ def command(folder, tool, mode, session, revision, view_token, **args):
     return submit_command(folder, "journey", session, {**plan, "command_id": command_id}, read_receipt=receipt)
 
 
+def advance_home(folder, session="", revision=0, view_token=""):
+    lines = []
+    previous = None
+    while True:
+        page = command(folder, "home", "read", "", 0, "")
+        if page.get("status") != "observed":
+            return {**page, "lines": lines, "stopped_at": "read"}
+        if session and (session, revision) != (page["session"], page["revision"]):
+            return {**page, "status": "scene_changed", "lines": lines}
+        if view_token and view_token != page["view_token"]:
+            return {**page, "status": "view_changed", "lines": lines}
+        session, revision = page["session"], page["revision"]
+        view_token = ""
+        view = page["view"]
+        actions = view["actions"]
+        if view.get("ending_choice") or view.get("preview_reason") or any(a["mode"] == "preview" for a in actions):
+            reason = "decision_required"
+        elif view.get("story_branch") or view.get("panel") == "ds_choices" or any(a["mode"] == "choose" for a in actions):
+            reason = "choice"
+        elif view.get("panel") != "ds_chapter":
+            reason = "navigation"
+        elif view == previous:
+            reason = "unchanged"
+        elif len(lines) == 30:
+            reason = "line_limit"
+        elif not view.get("dialogue") or not any(a["id"] == "ds_continue" and a["mode"] == "act"
+                                                  and a["available"] for a in actions):
+            reason = "continue_unavailable"
+        else:
+            previous = view
+            lines.append(view["dialogue"])
+            action = command(folder, "home", "act", session, revision, page["view_token"], target="ds_continue")
+            if action.get("status") != "action_submitted" or action.get("replayed"):
+                return {**action, "lines": lines, "stopped_at": "act"}
+            continue
+        return {**page, "lines": lines, "stopped_at": reason}
+
+
 def _compact_feedback(result):
     if "factions" not in result:
         return result
@@ -147,11 +185,18 @@ def register(server, folder):
         return command(folder, "travel_menu", mode, session, revision, view_token, location_id=location_id)
 
     @server.tool()
-    def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm"] = "read", target: str = "",
-             session: str = "", revision: int = 0, view_token: str = "") -> dict:
+    def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm", "advance"] = "read", target: str = "",
+             session: str = "", revision: int = 0, view_token: str = "", then_advance: bool = False) -> dict:
         """Read the optional AI Emporium home. Use a visible action ID with its mode and current token,
-        then read again after the UI settles. Use choose directly for story choices. For preview actions check preview_reason and the terms, then confirm the same target with view_token from the preview receipt. Reading again requires a new preview. Leave may open a story choice."""
-        return command(folder, "home", mode, session, revision, view_token, target=target)
+        then read again after the UI settles. Use choose directly for story choices. For preview actions check preview_reason and the terms, then confirm the same target with view_token from the preview receipt. Reading again requires a new preview. Leave may open a story choice. Use advance to read up to 30 dialogue lines and stop at decisions. Set then_advance=True with act or go to continue after that action."""
+        if then_advance and mode not in {"act", "go"}:
+            raise ValueError("then_advance requires act or go")
+        if mode == "advance":
+            return advance_home(folder, session, revision, view_token)
+        result = command(folder, "home", mode, session, revision, view_token, target=target)
+        if then_advance and result.get("status") == "action_submitted" and not result.get("replayed"):
+            return advance_home(folder, session, revision)
+        return result
 
     @server.tool()
     def night_shop(mode: Literal["read", "buy"] = "read", item_id: int | None = None, price: int | None = None,
