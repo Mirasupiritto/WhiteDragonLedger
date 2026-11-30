@@ -1,4 +1,5 @@
 """On-demand game actions scoped to the current scene; uses no shop journal."""
+import time
 from typing import Literal
 from uuid import uuid4
 
@@ -50,6 +51,61 @@ def command(folder, tool, mode, session, revision, view_token, **args):
     if tool == "scratch_card" and scene.get("scratch_card_protocol") != 2:
         return {"status": "reload_updated_mod"}
     return submit_command(folder, "journey", session, {**plan, "command_id": command_id}, read_receipt=receipt)
+
+
+def advance_home(folder, session="", revision=0, view_token=""):
+    page_lines = []
+    previous_window = None
+
+    def transcript():
+        return [line for i, line in enumerate(page_lines) if i == 0 or page_lines[i - 1] != line]
+
+    retries = 0
+    deadline = 0.0
+    while True:
+        page = command(folder, "home", "read", "", 0, "")
+        if page.get("status") != "observed":
+            return {**page, "lines": transcript(), "stopped_at": "read"}
+        if session and (session, revision) != (page["session"], page["revision"]):
+            return {**page, "status": "scene_changed", "lines": transcript()}
+        if view_token and view_token != page["view_token"]:
+            return {**page, "status": "view_changed", "lines": transcript()}
+        session, revision = page["session"], page["revision"]
+        view_token = ""
+        view = page["view"]
+        actions = view["actions"]
+        same_page = previous_window is not None and view.get("window_id") == previous_window
+        if same_page and view.get("dialogue"):
+            page_lines[-1] = view["dialogue"]
+        if view.get("ending_choice") or view.get("preview_reason") or any(a["mode"] == "preview" for a in actions):
+            reason = "decision_required"
+        elif view.get("story_branch") or view.get("panel") == "ds_choices" or any(a["mode"] == "choose" for a in actions):
+            reason = "choice"
+        elif view.get("panel") != "ds_chapter":
+            reason = "navigation"
+        elif same_page and time.monotonic() < deadline:
+            time.sleep(min(0.4, max(0, deadline - time.monotonic())))
+            continue
+        elif same_page and retries == 2:
+            reason = "unchanged"
+        elif not same_page and len(page_lines) == 30:
+            reason = "line_limit"
+        elif not view.get("dialogue") or not any(a["id"] == "ds_continue" and a["mode"] == "act"
+                                                  and a["available"] for a in actions):
+            reason = "continue_unavailable"
+        else:
+            if same_page:
+                retries += 1
+            else:
+                retries = 0
+                previous_window = view["window_id"]
+                page_lines.append(view["dialogue"])
+            action = command(folder, "home", "act", session, revision, page["view_token"], target="ds_continue")
+            if action.get("status") != "action_submitted" or action.get("replayed"):
+                return {**action, "lines": transcript(), "stopped_at": "act"}
+            deadline = time.monotonic() + 2.0
+            continue
+        return {**page, "lines": transcript(), "stopped_at": reason}
 
 
 def _compact_feedback(result):
@@ -147,11 +203,18 @@ def register(server, folder):
         return command(folder, "travel_menu", mode, session, revision, view_token, location_id=location_id)
 
     @server.tool()
-    def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm"] = "read", target: str = "",
-             session: str = "", revision: int = 0, view_token: str = "") -> dict:
+    def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm", "advance"] = "read", target: str = "",
+             session: str = "", revision: int = 0, view_token: str = "", then_advance: bool = False) -> dict:
         """Read the optional AI Emporium home. Use a visible action ID with its mode and current token,
-        then read again after the UI settles. Use choose directly for story choices. For preview actions check preview_reason and the terms, then confirm the same target with view_token from the preview receipt. Reading again requires a new preview. Leave may open a story choice."""
-        return command(folder, "home", mode, session, revision, view_token, target=target)
+        then read again after the UI settles. Use choose directly for story choices. For preview actions check preview_reason and the terms, then confirm the same target with view_token from the preview receipt. Reading again requires a new preview. Leave may open a story choice. Use advance to read up to 30 dialogue lines and stop at decisions. Consecutive identical speaker/text pairs appear once. Poll for a new dialogue window for up to 2 seconds per press; retry the same page twice (up to 6 seconds per page or 180 seconds for 30 pages, plus bridge latency). Set then_advance=True with act or go to continue after that action."""
+        if then_advance and mode not in {"act", "go"}:
+            raise ValueError("then_advance requires act or go")
+        if mode == "advance":
+            return advance_home(folder, session, revision, view_token)
+        result = command(folder, "home", mode, session, revision, view_token, target=target)
+        if then_advance and result.get("status") == "action_submitted" and not result.get("replayed"):
+            return advance_home(folder, session, revision)
+        return result
 
     @server.tool()
     def night_shop(mode: Literal["read", "buy"] = "read", item_id: int | None = None, price: int | None = None,

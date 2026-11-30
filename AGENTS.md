@@ -101,6 +101,7 @@
 - 啟用「AI 商棧住處相容」並載入「AI 商棧：可能是熟客」。未載入時 `home()` 回 `mod_not_loaded`，設定關閉時回 `compat_disabled`。
 - 在 `travel_menu` 選可用的 `ai_emporium_deepseek_home` 可直接前往住處。從夜店返程則先讀 `explore`，結清議價或待確認交易，再用 `mode="return"`。若回 `route_choice`，用回執憑證呼叫 `explore(mode="route", target="home")`；也可選 `store` 或 `cancel`。在 `get_scene` 確認住處地點後呼叫 `home()`。
 - `home()` 讀取目前方向、可到達地點、房內互動位置和當頁台詞。從 `actions` 取用顯示的 `mode` 及 `id`（傳給 `target`），並帶同頁的 `session`、`revision`、`view_token`。一般劇情選項直接用 `choose`。滑鼠的 `hover_hint` 僅供辨認物件。操作後重讀；`ending_choice` 標示結局選項頁，`leave` 可能先開離家對話。
+- 用 `home(mode="advance")` 連讀最多 30 句台詞。回執的 `lines` 依序列出說話者與原文，`view` 和 `view_token` 可接著操作。每次按「繼續」後最多等 2 秒換頁，同頁最多補按兩次。相鄰台詞的說話者與內文均相同時只記一次。遇選項、結局、報價、房間導覽或重試後仍停住即停止。用 `act` 或 `go` 時可帶 `then_advance=True` 接讀台詞。
 - 桌餐透過用餐選項攝入；打包帶回店的家常菜、便當用 `item_menu` 的 `activate`。回執的 `meal` 分開列桌餐、打包餐的當日紀錄，以及今日和次日的熱飯勁。打開住處收納架後，在 `home().view.storage` 取視窗及格子編號。用 `inspect_item_window` 讀 `home:` 視窗；`move_items` 的來源和目的地都用當頁格子編號，物品用格內的 ID，`generation` 填當次 `session`，並帶 `revision` 與 `view_token`。
 - 從家中的建設按鈕選住房升級，讀 `housing` 的報價、進度及說明。房契與房貸依當頁台詞回報。金錢、合約、結局與未辨識頁面按回執的 `preview_reason` 先預覽。同意條款後，用相同 `target` 和 **`preview` 回執裡的 `view_token`** 直接呼叫 `confirm`。中途重讀畫面後須重新預覽；若遊戲接著顯示正式付款頁，以新頁報價再確認。
 
