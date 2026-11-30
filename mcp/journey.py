@@ -1,4 +1,5 @@
 """On-demand game actions scoped to the current scene; uses no shop journal."""
+import time
 from typing import Literal
 from uuid import uuid4
 
@@ -55,6 +56,9 @@ def command(folder, tool, mode, session, revision, view_token, **args):
 def advance_home(folder, session="", revision=0, view_token=""):
     lines = []
     previous = None
+    pages_advanced = 0
+    retries = 0
+    deadline = 0.0
     while True:
         page = command(folder, "home", "read", "", 0, "")
         if page.get("status") != "observed":
@@ -73,19 +77,29 @@ def advance_home(folder, session="", revision=0, view_token=""):
             reason = "choice"
         elif view.get("panel") != "ds_chapter":
             reason = "navigation"
-        elif view == previous:
+        elif previous is not None and view == previous and time.monotonic() < deadline:
+            time.sleep(min(0.4, max(0, deadline - time.monotonic())))
+            continue
+        elif view == previous and retries == 2:
             reason = "unchanged"
-        elif len(lines) == 30:
+        elif view != previous and pages_advanced == 30:
             reason = "line_limit"
         elif not view.get("dialogue") or not any(a["id"] == "ds_continue" and a["mode"] == "act"
                                                   and a["available"] for a in actions):
             reason = "continue_unavailable"
         else:
-            previous = view
-            lines.append(view["dialogue"])
+            if view == previous:
+                retries += 1
+            else:
+                retries = 0
+                pages_advanced += 1
+                previous = view
+                if not lines or lines[-1] != view["dialogue"]:
+                    lines.append(view["dialogue"])
             action = command(folder, "home", "act", session, revision, page["view_token"], target="ds_continue")
             if action.get("status") != "action_submitted" or action.get("replayed"):
                 return {**action, "lines": lines, "stopped_at": "act"}
+            deadline = time.monotonic() + 2.0
             continue
         return {**page, "lines": lines, "stopped_at": reason}
 
@@ -188,7 +202,7 @@ def register(server, folder):
     def home(mode: Literal["read", "go", "act", "choose", "leave", "preview", "confirm", "advance"] = "read", target: str = "",
              session: str = "", revision: int = 0, view_token: str = "", then_advance: bool = False) -> dict:
         """Read the optional AI Emporium home. Use a visible action ID with its mode and current token,
-        then read again after the UI settles. Use choose directly for story choices. For preview actions check preview_reason and the terms, then confirm the same target with view_token from the preview receipt. Reading again requires a new preview. Leave may open a story choice. Use advance to read up to 30 dialogue lines and stop at decisions. Set then_advance=True with act or go to continue after that action."""
+        then read again after the UI settles. Use choose directly for story choices. For preview actions check preview_reason and the terms, then confirm the same target with view_token from the preview receipt. Reading again requires a new preview. Leave may open a story choice. Use advance to read up to 30 dialogue lines and stop at decisions. Poll for a page change for up to 2 seconds per press; retry the same page twice (up to 6 seconds per page or 180 seconds for 30 pages, plus bridge latency). Set then_advance=True with act or go to continue after that action."""
         if then_advance and mode not in {"act", "go"}:
             raise ValueError("then_advance requires act or go")
         if mode == "advance":

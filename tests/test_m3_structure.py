@@ -123,17 +123,43 @@ class M3StructureTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(home(mode="advance")["stopped_at"], "decision_required")
                 self.assertEqual(command.call_count, 1)
 
-        with patch("journey.command", side_effect=[page(chapters[0], 0), submitted, page(chapters[0], 1)]):
-            result = home(mode="advance")
-            self.assertEqual((result["stopped_at"], result["lines"]), ("unchanged", lines[:1]))
+        for stuck in (False, True):
+            elapsed = 0
+            clicks = []
+            def sleep(seconds):
+                nonlocal elapsed
+                elapsed += seconds
+
+            def typewriter(folder, tool, mode, session, revision, token, **kwargs):
+                if mode == "act":
+                    clicks.append((elapsed, token))
+                    return submitted
+                # First press reveals the complete line. Only the second press changes pages.
+                stage = 0 if stuck else min(max(len(clicks) - 1, 0), 2)
+                return page([chapters[0], chapters[1], choice][stage], len(clicks))
+
+            with patch("journey.command", side_effect=typewriter), patch("journey.time.sleep", side_effect=sleep), \
+                    patch("journey.time.monotonic", side_effect=lambda: elapsed):
+                result = home(mode="advance")
+            if stuck:
+                self.assertEqual((result["stopped_at"], result["lines"]), ("unchanged", lines[:1]))
+                self.assertEqual((clicks, elapsed), ([(0,"0"), (2,"1"), (4,"2")], 6))
+            else:
+                self.assertEqual((result["stopped_at"], result["lines"]), ("choice", lines[:2]))
+                self.assertEqual(clicks, [(0,"0"), (2,"1"), (2,"2")])
 
         replies = []
         for i in range(30):
-            replies.extend([page(dict(chapters[0], window_id=i), i), submitted])
+            replies.extend([page(dict(chapters[0], dialogue=dict(lines[0], text=str(i)), window_id=i), i), submitted])
         replies.append(page(dict(chapters[0], window_id=30), 30))
         with patch("journey.command", side_effect=replies):
             result = home(mode="advance")
             self.assertEqual((result["stopped_at"], len(result["lines"]), result["view_token"]), ("line_limit", 30, "30"))
+
+        repeated = [page(chapters[0], 0), submitted, page(dict(chapters[0], window_id=1), 1),
+                    submitted, page(choice, 2)]
+        with patch("journey.command", side_effect=repeated):
+            self.assertEqual(home(mode="advance")["lines"], lines[:1])
 
     def test_home_optional_mod_status_outside_home(self):
         for flags, expected in (
