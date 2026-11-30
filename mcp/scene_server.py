@@ -66,6 +66,7 @@ TOOL_MUTATION_RULES = {
     "wait_for_opening": True,
     "chem_finish": True,
     "scan": True,
+    "titrate": True,
     "wild_network": lambda args: args.get("mode", "read") != "read",
     "bargain": lambda args: args.get("mode", "read") != "read",
 }

@@ -38,6 +38,7 @@ namespace WhiteDragon.Ledger
         public static int GetFreeCapacity(GameItem item)=>500000-item.volume;
         public static int[] GetLiquidParts(GameItem item)=>new[]{item.volume-item.alcoholUl, item.alcoholUl};
         public static int[] SplitProportionally(int[] parts,int amount)=>parts; // Replay vessels have room for the full pour.
+        public const string LIQUID_CONTAINER_DROPPER_TAG = "LIQUID_CONTAINER_DROPPER_TAG";
         public static int GetTotalCapacityML(GameItem item) => 500;
         public static int GetCurrentCapacityUL(GameItem item) => item.volume;
         public static bool IsEmpty(GameItem item) => item == null || !item.IsTag("LIQUID_CONTAINER_TAG") || item.volume <= 0;
@@ -132,6 +133,12 @@ namespace WhiteDragon.Ledger
             }
 
             Expect(Preview(source, LocalId(dest))=="preview" && source.volume==100 && dest.volume==0, "preview cannot pour");
+            request["observe_ids"] = new JArray(LocalId(source), LocalId(dest));
+            Expect(Preview(source,LocalId(dest))=="preview" &&
+                (int)receipt["vessels"][LocalId(source).ToString()]["ul"]==100 &&
+                (int)receipt["vessels"][LocalId(dest).ToString()]["ul"]==0,
+                "batch water observation reports both vessel volumes without transferring");
+            request.Remove("observe_ids");
             source.volume=250000;
             source.alcoholUl=175000;
             var mixture=StockRow(source,"inventory");

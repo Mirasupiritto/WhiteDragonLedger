@@ -115,6 +115,24 @@ namespace WhiteDragon.Ledger
 
         private string WaterUseAction(JObject request, JObject receipt)
         {
+            var status = RunWaterUse(request, receipt);
+            if (request["observe_ids"] is JArray ids)
+            {
+                var vessels = new JObject();
+                foreach (int id in ids.Values<int>().Distinct())
+                    if (itemsById.TryGetValue(id, out var item) && GeneralHelper.IsItemEffectivelyOwned(item) &&
+                        item.IsTag("LIQUID_CONTAINER_TAG"))
+                        vessels[id.ToString()] = new JObject { ["area"]=WaterArea(item),
+                            ["ul"]=WaterHelper.GetCurrentCapacityUL(item),
+                            ["capacity_ul"]=WaterHelper.GetTotalCapacityML(item) * 1000L,
+                            ["dropper"]=item.IsTag(WaterHelper.LIQUID_CONTAINER_DROPPER_TAG) };
+                receipt["vessels"] = vessels;
+            }
+            return status;
+        }
+
+        private string RunWaterUse(JObject request, JObject receipt)
+        {
             string mode = (string)request["mode"];
             if (mode == "preview")
             {
