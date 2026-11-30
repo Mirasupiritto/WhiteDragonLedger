@@ -53,7 +53,13 @@ namespace WhiteDragon.Ledger
             }
             if (journeyToken == null || (string)request["view_token"] != journeyToken || !JToken.DeepEquals(view, journeyView))
             {
-                if (tool == "home") { journeyToken = null; homeQuoteToken = null; }
+                if (tool == "home")
+                {
+                    bool samePage = JToken.DeepEquals(view, journeyView);
+                    journeyToken = null;
+                    homeQuoteToken = null;
+                    if (action == "confirm" && samePage) return RequireHomePreview(receipt);
+                }
                 if (tool != "night_shop") return "view_changed";
                 return RefreshNightOffer(receipt, "offer_changed");
             }
@@ -145,6 +151,13 @@ namespace WhiteDragon.Ledger
 
         private string homeQuoteTarget, homeQuoteToken;
 
+        private static string RequireHomePreview(JObject receipt)
+        {
+            receipt["reason"] = "use_view_token_from_preview";
+            receipt["next_action"] = "preview";
+            return "preview_required";
+        }
+
         private string ActAtHome(string action, JObject request, JObject receipt)
         {
             var page = HomeUI.Read();
@@ -161,7 +174,7 @@ namespace WhiteDragon.Ledger
                 return "previewed";
             }
             if (action == "confirm" && (homeQuoteTarget != target || homeQuoteToken != (string)request["view_token"]))
-                return "preview_required";
+                return RequireHomePreview(receipt);
             homeQuoteToken = homeQuoteTarget = null;
             if (action == "move_storage") return MoveHomeStorage(page, request, receipt);
             string result = page.Act(action, action == "leave" ? "leave" : (string)request["target"]);

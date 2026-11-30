@@ -24,13 +24,14 @@ namespace WhiteDragon.Ledger
             return mod.Localization.Values.Any(dict => dict.TryGetValue(key, out var value) && value == text);
         }
 
-        internal static bool MatchesTemplate(string text, string key)
+        internal static bool MatchesTemplate(string text, string key, bool appendNumber = false)
         {
             if (string.IsNullOrEmpty(text)) return false;
             var mod = ModLoader.Mods.First(m => m.Manifest.ID == "ai.emporium");
             foreach (var dict in mod.Localization.Values)
             {
                 if (!dict.TryGetValue(key, out var template)) continue;
+                if (appendNumber) template += "{0}";
                 var parts = template.Split(new[] { "{0}" }, System.StringSplitOptions.None);
                 if (parts.Length == 2 && text.StartsWith(parts[0]) && text.EndsWith(parts[1]) &&
                     text.Length > parts[0].Length + parts[1].Length &&
@@ -77,8 +78,9 @@ namespace WhiteDragon.Ledger
                     else id = "control:" + button.GetInstanceID();
                     string label = button.GetComponentsInChildren<TMP_Text>().FirstOrDefault(t => t.isActiveAndEnabled && !string.IsNullOrWhiteSpace(t.text))?.text;
                     if (string.IsNullOrWhiteSpace(label)) continue;
-                    bool preview = HomeHousing.NeedsPreview(window.id, title, id, (bool)page.View["ending_choice"], button, network);
-                    page.Add(id, preview ? "preview" : choice ? "choose" : "act", label, NativeButton.Enabled(button), button.onClick.Invoke);
+                    string reason = HomeHousing.PreviewReason(window.id, title, button, network);
+                    if (reason != null) page.View["preview_reason"] = reason;
+                    page.Add(id, reason != null ? "preview" : choice ? "choose" : "act", label, NativeButton.Enabled(button), button.onClick.Invoke);
                 }
                 var close = window.frame?.closeButton;
                 if (window.closeOnEscape && NativeButton.Enabled(close))

@@ -34,19 +34,11 @@ namespace WhiteDragon.Ledger
 
         private static string Visible(TMP_Text text) => text != null && text.isActiveAndEnabled ? text.text : null;
 
-        internal static bool NeedsPreview(string panel, string title, string id, bool ending,
-            Button button, WildNetworkFrame network)
+        internal static string PreviewReason(string panel, string title, Button button, WildNetworkFrame network)
         {
-            if (network != null) return button == network.useButton;
-            if (panel == "ds_construction" || panel == "ds_night_plan") return true;
-            if (panel != "ds_choices") return false;
-            // Other options on these verified non-financial pages have their native behavior.
-            if (ending) return id == "ds_choice_0" || !id.StartsWith("ds_choice_");
-            if (new[] { "ds.ui.meal.available_title", "ds.ui.meal.empty_title", "ds.ui.home.leave_prompt" }
-                .Any(key => HomeUI.Matches(title, key))) return false;
-            // Choice IDs are reused by contracts, funding, and ordinary story pages.
-            // Require the displayed offer again if its callback cannot be distinguished from a purchase.
-            return true;
+            if (network != null) return button == network.useButton ? "housing_purchase" : null;
+            if (panel == "ds_construction" || panel == "ds_night_plan") return "housing_plan";
+            return panel == "ds_choices" ? HomePage.ChoicePreviewReason(title) : null;
         }
     }
 }
